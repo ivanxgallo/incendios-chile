@@ -1,21 +1,157 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Incendios Chile</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-  <style>html, body, #mapa { height: 100%; margin: 0; }</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incendios Chile</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; font: 15px/1.4 system-ui, sans-serif; color: #22282b; }
+  #panel { width: 300px; padding: 20px; overflow-y: auto; background: #fff; border-right: 1px solid #d5dadc; }
+  #mapa { flex: 1; min-width: 0; }
+  h1 { font-size: 21px; margin: 0 0 2px; }
+  p { margin: 0; }
+  .nota { font-size: 13px; color: #566065; }
+  label { display: block; margin-top: 14px; font-weight: 600; font-size: 13px; }
+  select, button { width: 100%; margin-top: 4px; padding: 8px; font: inherit; color: inherit;
+    background: #fff; border: 1px solid #98a3a8; border-radius: 4px; }
+  button { margin-top: 16px; cursor: pointer; }
+  #resumen { margin: 18px 0; padding: 12px 0; border: solid #d5dadc; border-width: 1px 0; }
+  #resumen strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+  #leyenda { display: flex; align-items: center; gap: 10px; margin: 6px 0 16px; font-size: 13px; }
+  #leyenda span { display: flex; align-items: center; gap: 4px; }
+  #leyenda i { display: block; border-radius: 50%; background: #d9480f99; border: 1px solid #a33208; }
+  @media (max-width: 700px) {
+    body { flex-direction: column; }
+    #panel { width: 100%; max-height: 48%; padding: 12px 16px; border: 0; border-bottom: 1px solid #d5dadc; }
+    #filtros { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+    label { margin-top: 8px; } #filtros button { margin-top: 27px; }
+    #resumen { margin: 10px 0; padding: 8px 0; }
+  }
+</style>
 </head>
 <body>
-  <div id="mapa"></div>
-  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script>
-    const mapa = L.map('mapa').setView([-36.8, -72.5], 6);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap'
-    }).addTo(mapa);
-  </script>
+<div id="panel">
+  <h1>Incendios Chile</h1>
+  <p class="nota">Registro histórico de incendios forestales</p>
+  <div id="filtros">
+    <label>Temporada <select id="temporada"></select></label>
+    <label>Región <select id="region"></select></label>
+    <label>Causa <select id="causa"></select></label>
+    <label>Mes <select id="mes"></select></label>
+    <label>Superficie quemada
+      <select id="ha">
+        <option value="0">Cualquiera</option>
+        <option value="1">1 ha o más</option>
+        <option value="10">10 ha o más</option>
+        <option value="100">100 ha o más</option>
+        <option value="1000">1.000 ha o más</option>
+      </select></label>
+    <button id="limpiar" type="button">Limpiar filtros</button>
+  </div>
+  <div id="resumen" aria-live="polite">Cargando datos…</div>
+  <p class="nota">Tamaño del círculo según superficie (escala logarítmica)</p>
+  <div id="leyenda"></div>
+  <p class="nota">Fuente: CONAF. Estos datos son históricos: no muestran incendios en curso.
+    Si ves un incendio, llama al 130 (CONAF) o al 132 (Bomberos).</p>
+</div>
+<div id="mapa"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const num = (x, d = 0) => x.toLocaleString('es-CL', { maximumFractionDigits: d });
+const radio = ha => 3 + 3 * Math.log10(1 + (ha || 0));
+// Orden de la temporada: parte en julio
+const MESES = [['07','Julio'],['08','Agosto'],['09','Septiembre'],['10','Octubre'],['11','Noviembre'],
+  ['12','Diciembre'],['01','Enero'],['02','Febrero'],['03','Marzo'],['04','Abril'],['05','Mayo'],['06','Junio']];
+
+const mapa = L.map('mapa', { preferCanvas: true }).setView([-36.8, -72.5], 6);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '&copy; OpenStreetMap'
+}).addTo(mapa);
+const capa = L.layerGroup().addTo(mapa);
+let eventos = [], pedido = 0;
+
+function opciones(id, valores, todos) {
+  const antes = $(id).value;
+  $(id).replaceChildren(new Option(todos, ''), ...valores.map(v => Array.isArray(v) ? new Option(v[1], v[0]) : new Option(v, v)));
+  $(id).value = antes;
+  if ($(id).selectedIndex < 0) $(id).value = '';
+}
+
+function ficha(e) {
+  const div = document.createElement('div');
+  const titulo = document.createElement('strong');
+  titulo.textContent = e.nombre;
+  div.append(titulo);
+  const fecha = e.fecha ? e.fecha.replace(/^(\d+)-(\d+)-(\d+)/, '$3-$2-$1') : 'Sin fecha';
+  for (const texto of [`${e.comuna}, ${e.region}`, `Inicio: ${fecha}`,
+      `Superficie: ${e.ha == null ? 'sin dato' : num(e.ha, 2) + ' ha'}`,
+      `Duración: ${e.min == null ? 'sin dato' : e.min < 120 ? e.min + ' min' : num(e.min / 60, 1) + ' h'}`,
+      `Causa: ${e.causa}`]) {
+    div.append(document.createElement('br'), texto);
+  }
+  return div;
+}
+
+function dibujar() {
+  const region = $('region').value, causa = $('causa').value, mes = $('mes').value, min = +$('ha').value;
+  const vis = eventos.filter(e => (!region || e.region === region) && (!causa || e.causa === causa)
+    && (!mes || (e.fecha || '').slice(5, 7) === mes) && (!min || e.ha >= min));
+  capa.clearLayers();
+  for (const e of vis) {
+    L.circleMarker([e.lat, e.lon], { radius: radio(e.ha), weight: 1, color: '#a33208',
+      fillColor: '#d9480f', fillOpacity: .6 }).bindPopup(() => ficha(e)).addTo(capa);
+  }
+  const total = vis.reduce((s, e) => s + (e.ha || 0), 0);
+  $('resumen').innerHTML = vis.length
+    ? `<strong>${num(vis.length)}</strong> ${vis.length === 1 ? 'incendio' : 'incendios'}<br><strong>${num(total, 1)}</strong> hectáreas quemadas`
+    : 'Ningún incendio cumple con estos filtros.';
+}
+
+async function leer(ruta) {
+  const r = await fetch(ruta);
+  if (!r.ok) throw new Error(ruta);
+  return r.json();
+}
+
+async function cargar() {
+  const este = ++pedido;
+  $('resumen').textContent = 'Cargando datos…';
+  try {
+    const d = await leer('data/' + encodeURIComponent($('temporada').value));
+    if (este !== pedido) return;
+    // Los más grandes primero, para que los pequeños queden encima
+    eventos = d.filas.map(f => Object.fromEntries(d.columnas.map((c, i) => [c, f[i]])))
+      .sort((a, b) => (b.ha || 0) - (a.ha || 0));
+    const unicos = c => [...new Set(eventos.map(e => e[c]))].sort((a, b) => a.localeCompare(b, 'es'));
+    opciones('region', unicos('region'), 'Todas');
+    opciones('causa', unicos('causa'), 'Todas');
+    dibujar();
+  } catch (err) { if (este === pedido) fallo(err); }
+}
+
+function fallo(err) {
+  console.error(err);
+  eventos = []; capa.clearLayers();
+  $('resumen').textContent = 'No se pudieron cargar los datos. Revisa que la carpeta "data" esté subida junto a index.html.';
+}
+
+$('leyenda').innerHTML = [1, 100, 10000].map(h =>
+  `<span><i style="width:${2 * radio(h)}px;height:${2 * radio(h)}px"></i>${num(h)} ha</span>`).join('');
+opciones('mes', MESES, 'Todos');
+$('temporada').onchange = cargar;
+for (const id of ['region', 'causa', 'mes', 'ha']) $(id).onchange = dibujar;
+$('limpiar').onclick = () => { for (const id of ['region', 'causa', 'mes']) $(id).value = ''; $('ha').value = '0'; dibujar(); };
+
+leer('data/indice.json').then(ind => {
+  $('temporada').replaceChildren(...ind.map(t => new Option(t.temporada, t.archivo)));
+  $('temporada').selectedIndex = ind.length - 1;
+  return cargar();
+}).catch(fallo);
+</script>
 </body>
 </html>
