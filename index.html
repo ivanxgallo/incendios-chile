@@ -18,14 +18,29 @@
   select, button { width: 100%; margin-top: 4px; padding: 8px; font: inherit; color: inherit;
     background: #fff; border: 1px solid #98a3a8; border-radius: 4px; }
   button { margin-top: 16px; cursor: pointer; }
+  details { margin-top: 8px; border: 1px solid #98a3a8; border-radius: 4px; }
+  summary { padding: 8px 10px; cursor: pointer; font-size: 13px; font-weight: 600; }
+  summary span { display: block; font-weight: 400; color: #566065; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lista { max-height: 230px; overflow-y: auto; padding: 0 10px 8px; }
+  .lista label { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 4px 0; font-weight: 400; cursor: pointer; }
+  .lista input { margin: 3px 0 0; accent-color: #a33208; }
+  .acciones { display: flex; gap: 14px; padding: 0 10px 6px; }
+  .acciones button { width: auto; margin: 0 !important; padding: 2px 0; border: 0; font-size: 13px; text-decoration: underline; }
+  #grupos { width: 100%; margin-bottom: 14px; border-collapse: collapse; font-size: 13px; }
+  #grupos th { font-weight: 400; color: #566065; text-align: right; }
+  #grupos td { padding: 3px 0; vertical-align: top; }
+  #grupos td + td { padding-left: 8px; text-align: right; font-variant-numeric: tabular-nums; }
+  #grupos i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; }
+  #aviso:not(:empty) { margin-bottom: 14px; }
   #resumen { margin: 18px 0; padding: 12px 0; border: solid #d5dadc; border-width: 1px 0; }
   #resumen strong { font-size: 22px; font-variant-numeric: tabular-nums; }
   #leyenda { display: flex; align-items: center; gap: 10px; margin: 6px 0 16px; font-size: 13px; }
   #leyenda span { display: flex; align-items: center; gap: 4px; }
-  #leyenda i { display: block; border-radius: 50%; background: #d9480f99; border: 1px solid #a33208; }
+  #leyenda i { display: block; border-radius: 50%; background: #8b969b99; border: 1px solid #566065; }
   @media (max-width: 700px) {
     body { flex-direction: column; }
     #panel { width: 100%; max-height: 48%; padding: 12px 16px; border: 0; border-bottom: 1px solid #d5dadc; }
+    details[open] { grid-column: 1 / -1; }
     #filtros { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
     label { margin-top: 8px; } #filtros button { margin-top: 27px; }
     #resumen { margin: 10px 0; padding: 8px 0; }
@@ -36,11 +51,14 @@
 <div id="panel">
   <h1>Incendios Chile</h1>
   <p class="nota">Registro histórico de incendios forestales</p>
+  <div id="resumen" aria-live="polite">Cargando datos…</div>
+  <p class="nota" id="aviso"></p>
+  <table id="grupos"></table>
   <div id="filtros">
-    <label>Temporada <select id="temporada"></select></label>
-    <label>Región <select id="region"></select></label>
-    <label>Causa <select id="causa"></select></label>
-    <label>Mes <select id="mes"></select></label>
+    <details id="temporada"></details>
+    <details id="region"></details>
+    <details id="causa"></details>
+    <details id="mes"></details>
     <label>Superficie quemada
       <select id="ha">
         <option value="0">Cualquiera</option>
@@ -49,10 +67,15 @@
         <option value="100">100 ha o más</option>
         <option value="1000">1.000 ha o más</option>
       </select></label>
+    <label>Colorear por
+      <select id="color">
+        <option value="temporada">Temporada</option>
+        <option value="causa">Causa</option>
+        <option value="">Un solo color</option>
+      </select></label>
     <button id="limpiar" type="button">Limpiar filtros</button>
   </div>
-  <div id="resumen" aria-live="polite">Cargando datos…</div>
-  <p class="nota">Tamaño del círculo según superficie (escala logarítmica)</p>
+  <p class="nota" style="margin-top:18px">Tamaño del círculo según superficie (escala logarítmica)</p>
   <div id="leyenda"></div>
   <p class="nota">Fuente: CONAF. Estos datos son históricos: no muestran incendios en curso.
     Si ves un incendio, llama al 130 (CONAF) o al 132 (Bomberos).</p>
@@ -67,20 +90,71 @@ const radio = ha => 3 + 3 * Math.log10(1 + (ha || 0));
 // Orden de la temporada: parte en julio
 const MESES = [['07','Julio'],['08','Agosto'],['09','Septiembre'],['10','Octubre'],['11','Noviembre'],
   ['12','Diciembre'],['01','Enero'],['02','Febrero'],['03','Marzo'],['04','Abril'],['05','Mayo'],['06','Junio']];
+const NORTE_A_SUR = ['Arica y Parinacota','Tarapacá','Antofagasta','Atacama','Coquimbo','Valparaíso','Metropolitana',
+  "O'Higgins",'Maule','Ñuble','Biobío','Araucanía','Los Ríos','Los Lagos','Aysén','Magallanes'];
+const COLORES = ['#d9480f','#1c6fb5','#1b8a5a','#8a3fa8','#c99700','#e0569b','#3a4750'];
 
-const mapa = L.map('mapa', { preferCanvas: true }).setView([-36.8, -72.5], 6);
+const mapa = L.map('mapa').setView([-36.8, -72.5], 6);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19, attribution: '&copy; OpenStreetMap'
 }).addTo(mapa);
-const capa = L.layerGroup().addTo(mapa);
-let eventos = [], pedido = 0;
 
-function opciones(id, valores, todos) {
-  const antes = $(id).value;
-  $(id).replaceChildren(new Option(todos, ''), ...valores.map(v => Array.isArray(v) ? new Option(v[1], v[0]) : new Option(v, v)));
-  $(id).value = antes;
-  if ($(id).selectedIndex < 0) $(id).value = '';
-}
+/* ---------- Capa de puntos: un solo canvas, soporta más de 100 mil ---------- */
+const Puntos = L.Layer.extend({
+  puntos: [], margen: 150, sellos: {},
+  onAdd(m) {
+    this.lienzo = L.DomUtil.create('canvas', 'leaflet-zoom-hide', m.getPane('overlayPane'));
+    this.lienzo.style.pointerEvents = 'none';
+    m.on('moveend resize', this.dibujar, this);
+    this.dibujar();
+  },
+  mostrar(puntos) { this.puntos = puntos; this.dibujar(); },
+  sello(color, r) {
+    const dpr = devicePixelRatio || 1, clave = color + r + '/' + dpr;
+    if (!this.sellos[clave]) {
+      const c = document.createElement('canvas'), lado = 2 * r + 2;
+      c.width = c.height = Math.ceil(lado * dpr);
+      const x = c.getContext('2d');
+      x.scale(dpr, dpr);
+      x.beginPath(); x.arc(r + 1, r + 1, r, 0, 7);
+      x.fillStyle = x.strokeStyle = color;
+      x.globalAlpha = .55; x.fill();
+      x.globalAlpha = .9; x.stroke();
+      this.sellos[clave] = c;
+    }
+    return this.sellos[clave];
+  },
+  dibujar() {
+    const t = mapa.getSize(), g = this.margen, dpr = devicePixelRatio || 1, c = this.lienzo;
+    const an = t.x + 2 * g, al = t.y + 2 * g;
+    c.width = an * dpr; c.height = al * dpr;
+    c.style.width = an + 'px'; c.style.height = al + 'px';
+    L.DomUtil.setPosition(c, mapa.containerPointToLayerPoint([-g, -g]));
+    const x = c.getContext('2d');
+    x.scale(dpr, dpr);
+    const esc = 2 ** mapa.getZoom(), o = mapa.getPixelBounds().min;
+    for (const e of this.puntos) {
+      const px = e.x * esc - o.x + g, py = e.y * esc - o.y + g;
+      if (px < -20 || py < -20 || px > an + 20 || py > al + 20) continue;
+      const s = this.sello(e.color, e.r);
+      x.drawImage(s, px - e.r - 1, py - e.r - 1, s.width / dpr, s.height / dpr);
+    }
+  },
+  // Punto que está más arriba bajo el cursor
+  en(p) {
+    const esc = 2 ** mapa.getZoom(), o = mapa.getPixelBounds().min;
+    for (let i = this.puntos.length - 1; i >= 0; i--) {
+      const e = this.puntos[i], dx = e.x * esc - o.x - p.x, dy = e.y * esc - o.y - p.y;
+      if (dx * dx + dy * dy <= (e.r + 3) ** 2) return e;
+    }
+  }
+});
+const capa = new Puntos().addTo(mapa);
+mapa.on('click', ev => {
+  const e = capa.en(ev.containerPoint);
+  if (e) L.popup().setLatLng([e.lat, e.lon]).setContent(ficha(e)).openOn(mapa);
+});
+mapa.on('mousemove', ev => { mapa.getContainer().style.cursor = capa.en(ev.containerPoint) ? 'pointer' : ''; });
 
 function ficha(e) {
   const div = document.createElement('div');
@@ -97,60 +171,155 @@ function ficha(e) {
   return div;
 }
 
-function dibujar() {
-  const region = $('region').value, causa = $('causa').value, mes = $('mes').value, min = +$('ha').value;
-  const vis = eventos.filter(e => (!region || e.region === region) && (!causa || e.causa === causa)
-    && (!mes || (e.fecha || '').slice(5, 7) === mes) && (!min || e.ha >= min));
-  capa.clearLayers();
-  for (const e of vis) {
-    L.circleMarker([e.lat, e.lon], { radius: radio(e.ha), weight: 1, color: '#a33208',
-      fillColor: '#d9480f', fillOpacity: .6 }).bindPopup(() => ficha(e)).addTo(capa);
+/* ---------- Filtros de selección múltiple ---------- */
+// Dentro de un filtro las opciones se suman; entre filtros distintos se cruzan.
+class Multi {
+  constructor(id, titulo, vacio, alCambiar) {
+    Object.assign(this, { titulo, vacio, alCambiar, elegidos: new Set(), opciones: [] });
+    const caja = $(id);
+    caja.innerHTML = `<summary>${titulo}<span></span></summary>
+      <div class="acciones"><button type="button">Marcar todo</button><button type="button">Quitar todo</button></div>
+      <div class="lista"></div>`;
+    this.texto = caja.querySelector('summary span');
+    this.lista = caja.querySelector('.lista');
+    const [todo, nada] = caja.querySelectorAll('button');
+    todo.onclick = () => this.elegir(this.opciones.map(o => o[0]));
+    nada.onclick = () => this.elegir([]);
+    this.lista.onchange = ev => {
+      this.elegidos[ev.target.checked ? 'add' : 'delete'](ev.target.value);
+      this.rotular(); this.alCambiar();
+    };
   }
-  const total = vis.reduce((s, e) => s + (e.ha || 0), 0);
-  $('resumen').innerHTML = vis.length
+  poner(opciones) {
+    this.opciones = opciones;
+    const validos = new Set(opciones.map(o => o[0]));
+    for (const v of this.elegidos) if (!validos.has(v)) this.elegidos.delete(v);
+    this.lista.replaceChildren(...opciones.map(([valor, nombre]) => {
+      const l = document.createElement('label'), i = document.createElement('input');
+      i.type = 'checkbox'; i.value = valor; i.checked = this.elegidos.has(valor);
+      l.append(i, nombre);
+      return l;
+    }));
+    this.rotular();
+  }
+  elegir(valores, avisar = true) {
+    this.elegidos = new Set(valores);
+    for (const i of this.lista.querySelectorAll('input')) i.checked = this.elegidos.has(i.value);
+    this.rotular();
+    if (avisar) this.alCambiar();
+  }
+  rotular() {
+    const n = this.elegidos.size;
+    this.texto.textContent = !n ? this.vacio : n > 2 ? `${n} seleccionadas`.replace('das', this.titulo === 'Meses' ? 'dos' : 'das')
+      : this.opciones.filter(o => this.elegidos.has(o[0])).map(o => o[1]).join(' + ');
+  }
+  pasa(v) { return !this.elegidos.size || this.elegidos.has(v); }
+}
+const temporada = new Multi('temporada', 'Temporadas', 'Ninguna', cargar);
+const region = new Multi('region', 'Regiones', 'Todas', dibujar);
+const causa = new Multi('causa', 'Causas', 'Todas', dibujar);
+const mes = new Multi('mes', 'Meses', 'Todos', dibujar);
+
+/* ---------- Colores: cada opción conserva el suyo mientras siga marcada ---------- */
+const asignados = { temporada: new Map(), causa: new Map() };
+function colorear(campo, valores) {
+  const m = asignados[campo];
+  for (const v of m.keys()) if (!valores.includes(v)) m.delete(v);
+  if (valores.length > COLORES.length) { m.clear(); return null; }
+  for (const v of valores) if (!m.has(v)) m.set(v, COLORES.find(c => ![...m.values()].includes(c)));
+  return m;
+}
+
+/* ---------- Dibujo ---------- */
+let eventos = [], pedido = 0;
+function dibujar() {
+  const min = +$('ha').value, campo = $('color').value;
+  const vis = eventos.filter(e => region.pasa(e.region) && causa.pasa(e.causa)
+    && mes.pasa((e.fecha || '').slice(5, 7)) && (!min || e.ha >= min));
+
+  let colores = null, aviso = '';
+  if (campo) {
+    const multi = campo === 'causa' ? causa : temporada;
+    const valores = multi.opciones.map(o => o[0]).filter(v => multi.elegidos.has(v));
+    if (valores.length) colores = colorear(campo, valores);
+    if (!colores && (campo === 'causa' || valores.length))
+      aviso = `Para ver un color por ${campo}, marca entre 1 y ${COLORES.length} ${multi.titulo.toLowerCase()}.`;
+  }
+  const grupos = new Map(colores ? [...colores].map(([v]) => [v, { n: 0, ha: 0 }]) : []);
+  let total = 0;
+  for (const e of vis) {
+    e.color = colores ? colores.get(e[campo]) : COLORES[0];
+    total += e.ha || 0;
+    if (colores) { const g = grupos.get(e[campo]); g.n++; g.ha += e.ha || 0; }
+  }
+  capa.mostrar(vis);
+
+  $('aviso').textContent = aviso;
+  $('grupos').replaceChildren();
+  if (grupos.size > 1) {
+    $('grupos').innerHTML = '<tr><th></th><th>Incendios</th><th>ha</th></tr>';
+    for (const [v, g] of [...grupos].sort((a, b) => a[0].localeCompare(b[0], 'es'))) {
+      const f = $('grupos').insertRow(), c = f.insertCell(), i = document.createElement('i');
+      i.style.background = colores.get(v);
+      c.append(i, v);
+      f.insertCell().textContent = num(g.n);
+      f.insertCell().textContent = num(g.ha);
+    }
+  }
+  $('resumen').innerHTML = !temporada.elegidos.size ? 'Marca al menos una temporada.' : vis.length
     ? `<strong>${num(vis.length)}</strong> ${vis.length === 1 ? 'incendio' : 'incendios'}<br><strong>${num(total, 1)}</strong> hectáreas quemadas`
     : 'Ningún incendio cumple con estos filtros.';
 }
 
+/* ---------- Carga: cada temporada se descarga una sola vez ---------- */
 async function leer(ruta) {
   const r = await fetch(ruta);
   if (!r.ok) throw new Error(ruta);
   return r.json();
 }
-
+const archivos = {}, memoria = {};
+function traer(t) {
+  return memoria[t] ||= leer('data/' + encodeURIComponent(archivos[t])).then(d => d.filas.map(f => {
+    const e = Object.fromEntries(d.columnas.map((c, i) => [c, f[i]]));
+    const p = mapa.project([e.lat, e.lon], 0);
+    e.x = p.x; e.y = p.y; e.r = Math.round(2 * radio(e.ha)) / 2; e.temporada = t;
+    e.causa = e.causa.replace('forestalesincendios', 'forestales, incendios');
+    return e;
+  })).catch(err => { delete memoria[t]; throw err; });
+}
 async function cargar() {
   const este = ++pedido;
   $('resumen').textContent = 'Cargando datos…';
   try {
-    const d = await leer('data/' + encodeURIComponent($('temporada').value));
+    const partes = await Promise.all([...temporada.elegidos].map(traer));
     if (este !== pedido) return;
     // Los más grandes primero, para que los pequeños queden encima
-    eventos = d.filas.map(f => Object.fromEntries(d.columnas.map((c, i) => [c, f[i]])))
-      .sort((a, b) => (b.ha || 0) - (a.ha || 0));
-    const unicos = c => [...new Set(eventos.map(e => e[c]))].sort((a, b) => a.localeCompare(b, 'es'));
-    opciones('region', unicos('region'), 'Todas');
-    opciones('causa', unicos('causa'), 'Todas');
+    eventos = partes.flat().sort((a, b) => (b.ha || 0) - (a.ha || 0));
+    if (eventos.length) {
+      const unicos = c => [...new Set(eventos.map(e => e[c]))];
+      const lugar = r => (NORTE_A_SUR.indexOf(r) + 100) % 100;
+      region.poner(unicos('region').sort((a, b) => lugar(a) - lugar(b)).map(v => [v, v]));
+      causa.poner(unicos('causa').sort((a, b) => a.localeCompare(b, 'es')).map(v => [v, v]));
+    }
     dibujar();
   } catch (err) { if (este === pedido) fallo(err); }
 }
-
 function fallo(err) {
   console.error(err);
-  eventos = []; capa.clearLayers();
+  eventos = []; capa.mostrar([]); $('grupos').replaceChildren();
   $('resumen').textContent = 'No se pudieron cargar los datos. Revisa que la carpeta "data" esté subida junto a index.html.';
 }
 
 $('leyenda').innerHTML = [1, 100, 10000].map(h =>
   `<span><i style="width:${2 * radio(h)}px;height:${2 * radio(h)}px"></i>${num(h)} ha</span>`).join('');
-opciones('mes', MESES, 'Todos');
-$('temporada').onchange = cargar;
-for (const id of ['region', 'causa', 'mes', 'ha']) $(id).onchange = dibujar;
-$('limpiar').onclick = () => { for (const id of ['region', 'causa', 'mes']) $(id).value = ''; $('ha').value = '0'; dibujar(); };
+mes.poner(MESES);
+$('ha').onchange = $('color').onchange = dibujar;
+$('limpiar').onclick = () => { for (const f of [region, causa, mes]) f.elegir([], false); $('ha').value = '0'; dibujar(); };
 
 leer('data/indice.json').then(ind => {
-  $('temporada').replaceChildren(...ind.map(t => new Option(t.temporada, t.archivo)));
-  $('temporada').selectedIndex = ind.length - 1;
-  return cargar();
+  for (const t of ind) archivos[t.temporada] = t.archivo;
+  temporada.poner(ind.map(t => [t.temporada, t.temporada]));
+  temporada.elegir([ind[ind.length - 1].temporada]);
 }).catch(fallo);
 </script>
 </body>
