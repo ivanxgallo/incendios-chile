@@ -53,17 +53,26 @@
   #ver-enlaces { margin-top: 12px; }
   input[type=range] { display: block; width: 100%; margin: 12px 0 0; accent-color: #a33208; }
   #ver-enlaces[aria-pressed=true] { background: #26465a; color: #fff; border-color: #26465a; }
-  #atajos { display: flex; gap: 4px; margin: 4px 0 6px; }
-  #atajos button { flex: 1; margin: 0; padding: 5px 0; font-size: 13px; }
-  #atajos [aria-pressed=true] { background: #a33208; color: #fff; border-color: #a33208; }
+  h2 { margin: 22px 0 0; padding-top: 14px; border-top: 1px solid #d5dadc; font-size: 16px; }
+  #vista-red h2 + label { margin-top: 8px; } h2 + button { margin-top: 8px !important; }
+  #leyenda-e { margin: 8px 0 4px; font-size: 13px; }
+  #leyenda-e span { display: flex; align-items: center; gap: 8px; }
+  #leyenda-e i { display: block; width: 34px; border-radius: 2px; }
+  #elegir-grafico button { margin-top: 8px; }
+  #elegir-grafico [aria-pressed=true] { background: #26465a; color: #fff; border-color: #26465a; }
+  .atajos { display: flex; gap: 4px; margin: 4px 0 6px; }
+  .atajos button { flex: 1; margin: 0; padding: 5px 0; font-size: 13px; }
+  .atajos [aria-pressed=true] { background: #a33208; color: #fff; border-color: #a33208; }
   #estado:not(:empty), #vieja { margin-top: 10px; }
   #vieja { padding: 8px 10px; background: #fdf0d5; font-size: 13px; }
   #resultado { margin-top: 18px; padding-top: 12px; border-top: 1px solid #d5dadc; }
   #globales { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 13px; }
   #globales td { padding: 3px 0; }
   #globales td + td { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-  #grafico { display: block; width: 100%; margin-top: 4px; font-size: 10px; fill: #566065; }
-  #grafico path { stroke: #e3e7e8; } #grafico circle, #grafico rect { fill: #c9501a; }
+  #grafico, #grafico-ck { display: block; width: 100%; margin-top: 4px; font-size: 10px; fill: #566065; }
+  #grafico path, #grafico-ck path { stroke: #e3e7e8; }
+  #grafico circle, #grafico rect, #grafico-ck circle { fill: var(--serie, #c9501a); }
+  #grafico rect.cero { fill: #98a3a8; }
   #leyenda, #leyenda-red { flex-wrap: wrap; }
   @media (max-width: 700px) {
     body { flex-direction: column; }
@@ -159,6 +168,7 @@
     <p id="vieja" hidden>Cambiaste los datos. Esta red es de la selección anterior: vuelve a calcularla.</p>
     <div id="resultado" hidden>
       <p class="nota" id="red-dataset"></p>
+      <h2>Nodos</h2>
       <label>Tamaño de los nodos según <select id="metrica"></select></label>
       <p class="nota" id="nota-metrica" style="margin-top:4px" hidden>Los caminos pasan por las conexiones más repetidas: cada una mide 1/peso.</p>
       <div id="leyenda-red"></div>
@@ -171,19 +181,39 @@
           </select></label>
         <label>Tamaño máximo <input id="r-max" type="range" min="8" max="40" value="20"></label>
       </div>
-      <button id="ver-enlaces" type="button" aria-pressed="true">Ocultar conexiones</button>
-      <div class="par" id="campos-enlaces">
-        <label>Peso mínimo <input id="peso-min" type="number" min="1" step="1" value="1"></label>
-        <label>Máximo a dibujar <input id="max-enlaces" type="number" min="1" step="1" placeholder="todas"></label>
-      </div>
-      <p class="nota" id="nota-enlaces" style="margin-top:4px" aria-live="polite"></p>
       <label for="top">Filtrar nodos por percentil: mostrar el % superior</label>
-      <div id="atajos"></div>
+      <div class="atajos" id="atajos"></div>
       <input id="top" type="number" min="0.1" max="100" step="any" value="100">
       <p class="nota" id="nota-top" style="margin-top:4px" aria-live="polite"></p>
+
+      <h2>Conexiones</h2>
+      <button id="ver-enlaces" type="button" aria-pressed="true">Ocultar conexiones</button>
+      <div id="campos-enlaces">
+        <label>Grosor y color según <select id="metrica-e"></select></label>
+        <div id="leyenda-e"></div>
+        <p class="nota" id="nota-metrica-e"></p>
+        <label for="top-e">Filtrar conexiones por percentil: mostrar el %
+          <select id="extremo" aria-label="Extremo"><option value="1">con mayor valor</option><option value="-1">con menor valor</option></select></label>
+        <div class="atajos" id="atajos-e"></div>
+        <input id="top-e" type="number" min="0.1" max="100" step="any" value="100">
+        <label>Peso mínimo <input id="peso-min" type="number" min="1" step="1" value="1"></label>
+        <label class="casilla" id="campo-sig"><input id="solo-sig" type="checkbox"><span>Solo las que superan lo esperado por azar</span></label>
+      </div>
+      <p class="nota" id="nota-enlaces" style="margin-top:6px" aria-live="polite"></p>
+
+      <h2>Distribución</h2>
+      <div class="par" id="elegir-grafico">
+        <button id="g-nodos" type="button" aria-pressed="true">Nodos</button>
+        <button id="g-enlaces" type="button" aria-pressed="false">Conexiones</button>
+      </div>
       <p class="rotulo" id="titulo-grafico"></p>
       <svg id="grafico" viewBox="0 0 262 156" role="img" aria-labelledby="titulo-grafico"></svg>
       <p class="nota" id="nota-grafico"></p>
+      <div id="bloque-ck">
+        <p class="rotulo">Clustering promedio según los vecinos, C(k)</p>
+        <svg id="grafico-ck" viewBox="0 0 262 156" role="img" aria-label="Clustering promedio según número de vecinos"></svg>
+        <p class="nota" id="nota-ck"></p>
+      </div>
       <p class="rotulo">Métricas globales (red completa)</p>
       <table id="globales"></table>
       <div class="par"><button id="csv-nodos" type="button">Nodos CSV</button><button id="csv-enlaces" type="button">Enlaces CSV</button></div>
@@ -267,11 +297,14 @@ const Puntos = L.Layer.extend({
 const capa = new Puntos().addTo(mapa);
 mapa.on('click', ev => {
   const enRed = vista === 'red', e = (enRed ? grafo : capa).en(ev.containerPoint);
-  if (enRed) { elegido = e ? e.i : null; grafo.dibujar(); }
+  const l = enRed && !e ? grafo.enlaceEn(ev.containerPoint) : null;
+  if (enRed) { elegido = e ? e.i : null; enlaceElegido = l; grafo.dibujar(); }
   if (e) L.popup().setLatLng([e.lat, e.lon]).setContent(enRed ? fichaNodo(e) : ficha(e)).openOn(mapa);
+  else if (l) L.popup({ maxWidth: 320 }).setLatLng(ev.latlng).setContent(fichaEnlace(l)).openOn(mapa);
 });
 mapa.on('mousemove', ev => {
-  mapa.getContainer().style.cursor = (vista === 'red' ? grafo : capa).en(ev.containerPoint) ? 'pointer' : '';
+  const sobre = (vista === 'red' ? grafo : capa).en(ev.containerPoint) || (vista === 'red' && grafo.enlaceEn(ev.containerPoint));
+  mapa.getContainer().style.cursor = sobre ? 'pointer' : '';
 });
 
 function ficha(e) {
@@ -469,7 +502,16 @@ const METRICAS = {
   intermediacion: ['Intermediación (betweenness)', 5],
   ponderada: ['Intermediación ponderada por peso', 5], incendios: ['Número de incendios', 0], ha: ['Hectáreas quemadas', 0]
 };
-let verEnlaces = true;
+const TONOS_E = ['#86a9bd', '#5a8aa6', '#33698a', '#1b4a69', '#0b2c44'];
+const METRICAS_E = {
+  peso: ['Peso (repeticiones)', 0, 'Cuántas veces se repite la conexión.'],
+  distancia: ['Distancia media (km)', 1, 'Promedio entre los incendios que forman la conexión.'],
+  tiempo: ['Tiempo medio entre incendios (h)', 2, 'Promedio de horas entre un incendio y el otro.'],
+  exceso: ['Exceso sobre el azar (−log₁₀ p)', 2, 'Cuánto más se repite que si los incendios se barajaran. Un 3 equivale a una probabilidad de 1 en 1.000. No considera la estacionalidad.'],
+  intermediacion: ['Intermediación de la conexión', 6, 'Fracción de caminos mínimos que pasan por ella.'],
+  ponderada: ['Intermediación ponderada por peso', 6, 'Igual que la anterior, pero cada conexión mide 1/peso.']
+};
+let verEnlaces = true, enlaceElegido = null, graficoDe = 'nodos';
 let red = null, obrero = null, vista = 'datos', elegido = null;
 
 const Grafo = Puntos.extend({
@@ -482,11 +524,26 @@ const Grafo = Puntos.extend({
       x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke();
     };
     if (verEnlaces)
-      for (const l of this.enlaces) raya(l, '#26465a', .6 + 3 * l[2] / red.pesoMax, elegido === null ? .28 : .08);
+      for (const l of this.enlaces) raya(l, l.color, l.grosor, elegido === null && !enlaceElegido ? l.alfa : l.alfa * .25);
+    if (enlaceElegido) raya(enlaceElegido, '#d9480f', Math.max(3, enlaceElegido.grosor), 1);
     if (elegido !== null)
       for (const l of red.enlaces) if (l[0] !== l[1] && N[l[0]].visible && N[l[1]].visible && (l[0] === elegido || l[1] === elegido))
         raya(l, red.op.dirigida && l[1] === elegido ? '#8a3fa8' : '#1c6fb5', 1.6, .75);
     x.globalAlpha = 1;
+  },
+  // Conexión dibujada más cercana al cursor, a no más de 5 píxeles
+  enlaceEn(p) {
+    if (!verEnlaces || !red) return null;
+    const esc = 2 ** mapa.getZoom(), o = mapa.getPixelBounds().min, N = red.nodos;
+    let mejor = null, min = 25;
+    for (const l of this.enlaces) {
+      const a = N[l[0]], b = N[l[1]];
+      const ax = a.x * esc - o.x - p.x, ay = a.y * esc - o.y - p.y, dx = (b.x - a.x) * esc, dy = (b.y - a.y) * esc;
+      const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy)));
+      const d = (ax + t * dx) ** 2 + (ay + t * dy) ** 2;
+      if (d <= min) { min = d; mejor = l; }
+    }
+    return mejor;
   }
 });
 const grafo = new Grafo();
@@ -553,11 +610,11 @@ function calcular() {
   if (conFecha.length < 2) { $('estado').textContent = 'El dataset elegido tiene menos de dos incendios.'; return; }
   const eventos = conFecha.map(e => ({ lat: e.lat, lon: e.lon, ha: e.ha, orden: e.orden,
     t: Date.parse(e.fecha.replace(' ', 'T') + 'Z') / 36e5 })).sort((a, b) => a.t - b.t || a.orden - b.orden);
-  red = null; elegido = null; mapa.closePopup(); mostrarRed();
+  red = null; elegido = enlaceElegido = null; mapa.closePopup(); mostrarRed();
   $('estado').textContent = `Construyendo la red con ${num(eventos.length)} incendios…`;
   $('calcular').textContent = 'Cancelar';
   const dataset = describir();
-  obrero = new Worker('red.js?v=2');
+  obrero = new Worker('red.js?v=3');
   obrero.onerror = () => { detener(); $('estado').textContent = 'No se pudo cargar red.js. Revisa que esté subido junto a index.html.'; };
   obrero.onmessage = ({ data }) => {
     if (data.tipo === 'error') {
@@ -566,15 +623,14 @@ function calcular() {
         ? 'Con estas reglas salen demasiados enlaces. Reduce el tiempo o la distancia, o elige un dataset más chico.'
         : 'Error al calcular: ' + data.texto;
     } else if (data.tipo === 'red') {
-      red = { ...data, op, dataset, version, n: eventos.length,
-        pesoMax: data.enlaces.reduce((m, l) => Math.max(m, l[2]), 1) };
+      red = { ...data, op, dataset, version, n: eventos.length };
+      red.enlaces.forEach((l, i) => { l.i = i; });
       red.nodos.forEach((n, i) => {
         const p = mapa.project([n.lat, n.lon], 0);
         n.x = p.x; n.y = p.y; n.i = i;
       });
       red.nodo.incendios = red.nodos.map(n => n.incendios);
       red.nodo.ha = red.nodos.map(n => n.ha);
-      red.ordenados = red.enlaces.filter(l => l[0] !== l[1]).sort((a, b) => b[2] - a[2]);
       $('estado').textContent = 'Calculando intermediación…';
       mostrarRed();
       $('resultado').scrollIntoView({ block: 'start' });
@@ -582,6 +638,7 @@ function calcular() {
       $('estado').textContent = `Calculando ${METRICAS[data.clave][0].toLowerCase()}: ${Math.floor(100 * data.p)} %. Lo demás ya está listo.`;
     } else {
       red.nodo[data.clave] = data.valores;
+      red.enlace[data.clave] = data.enlace;
       red.global[data.clave] = data.valores.reduce((a, b) => a + b, 0) / data.valores.length;
       if (data.clave === 'ponderada') { detener(); $('estado').textContent = ''; }
       mostrarRed();
@@ -590,6 +647,12 @@ function calcular() {
   obrero.postMessage({ eventos, op });
 }
 
+// Promedio por par de incendios: cada conexión cuenta tantas veces como se repite
+function mediaE(clave) {
+  let s = 0, n = 0;
+  red.enlaces.forEach((l, i) => { s += l[2] * red.enlace[clave][i]; n += l[2]; });
+  return n ? s / n : 0;
+}
 function mostrarRed() {
   $('resultado').hidden = !red;
   if (!red) { grafo.mostrar([]); return; }
@@ -601,6 +664,9 @@ function mostrarRed() {
     ['Clustering promedio', num(g.clustering, 4)], ['Clustering global (transitividad)', num(g.transitividad, 4)],
     ['Intermediación promedio', g.intermediacion === undefined ? '…' : num(g.intermediacion, 6)],
     ['Intermediación ponderada promedio', g.ponderada === undefined ? '…' : num(g.ponderada, 6)],
+    ['Distancia media entre incendios unidos', num(mediaE('distancia'), 1) + ' km'],
+    ['Tiempo medio entre incendios unidos', num(mediaE('tiempo'), 2) + ' h'],
+    ...(red.significativos ? [['Conexiones sobre lo esperado por azar', num(red.significativos.filter(Boolean).length)]] : []),
     ['Componentes', num(g.componentes)], ['Nodos en la componente mayor', num(100 * g.gigante, 1) + ' %']];
   $('globales').replaceChildren(...filas.map(([a, b]) => {
     const f = document.createElement('tr');
@@ -610,6 +676,9 @@ function mostrarRed() {
   $('red-dataset').textContent = `${num(red.n)} incendios: ${red.dataset}`;
   for (const o of $('metrica').options) o.disabled = !red.nodo[o.value] || (!red.op.dirigida && /entrada|salida/.test(o.value));
   if ($('metrica').selectedOptions[0].disabled) $('metrica').value = 'grado';
+  for (const o of $('metrica-e').options) o.disabled = !red.enlace[o.value];
+  if ($('metrica-e').selectedOptions[0].disabled) $('metrica-e').value = 'peso';
+  $('campo-sig').hidden = !red.significativos;
   distribucion();
   pintarNodos();
   revisarVigencia();
@@ -630,26 +699,55 @@ function pintarNodos() {
   const corte = !valido || pct === 100 ? -Infinity : orden[N - Math.max(1, Math.ceil(N * pct / 100 - 1e-9))].valor;
   for (const n of orden) n.visible = n.valor >= corte;
   const vis = orden.filter(n => n.visible);
-  // Conexiones: entre nodos visibles, con el peso mínimo pedido y, si se indica, solo las de mayor peso
-  const pesoMin = Math.max(1, Number($('peso-min').value) || 1), tope = Math.floor(Number($('max-enlaces').value)) || Infinity;
-  const entre = red.ordenados.filter(l => red.nodos[l[0]].visible && red.nodos[l[1]].visible);
-  const enlaces = entre.filter(l => l[2] >= pesoMin);
-  grafo.enlaces = enlaces.slice(0, Math.max(1, tope));
-  const corta = enlaces.length > grafo.enlaces.length && enlaces[grafo.enlaces.length][2] === grafo.enlaces.at(-1)[2];
   if (elegido !== null && !red.nodos[elegido].visible) { elegido = null; mapa.closePopup(); }
   // Los de mayor valor quedan encima
-  grafo.mostrar(vis);
+  grafo.puntos = vis;
+  pintarEnlaces();
   $('nota-top').textContent = !valido ? 'Escribe un porcentaje mayor que 0 y hasta 100.'
     : corte === -Infinity ? `Se muestran los ${num(N)} nodos.`
     : `${num(vis.length)} de ${num(N)} nodos, con ${METRICAS[clave][0].toLowerCase()} de ${num(corte, METRICAS[clave][1] + 2)} o más.`
       + (vis.length > Math.ceil(N * pct / 100 - 1e-9) ? ' Son más que el porcentaje pedido porque hay empates.' : '');
-  $('nota-enlaces').textContent = !verEnlaces ? 'Toca un nodo para ver solo las suyas.'
-    : `Se dibujan ${num(grafo.enlaces.length)} de las ${num(entre.length)} conexiones entre nodos visibles. Peso máximo: ${num(red.pesoMax)}.`
-      + (corta ? ` El tope deja fuera algunas con el mismo peso (${num(grafo.enlaces.at(-1)[2])}) que otras dibujadas.` : '');
-  $('campos-enlaces').hidden = !verEnlaces;
   for (const b of $('atajos').children) b.setAttribute('aria-pressed', +b.dataset.p === pct);
   $('leyenda-red').innerHTML = [0, max / 2, max].map(x => `<span><i style="width:${2 * tam(x)}px;height:${2 * tam(x)}px;`
     + `background:${tono(x)}99;border-color:${tono(x)}"></i>${num(x, METRICAS[clave][1])}</span>`).join('');
+}
+function pintarEnlaces() {
+  const clave = $('metrica-e').value, v = red.enlace[clave], [nombre, dec, nota] = METRICAS_E[clave];
+  const pesoMin = Math.max(1, Number($('peso-min').value) || 1), sig = red.significativos && $('solo-sig').checked;
+  const pct = Number($('top-e').value), valido = pct > 0 && pct <= 100, sentido = +$('extremo').value;
+  let pesoMax = 0, entre = 0, max = 0;
+  let lista = red.enlaces.filter(l => {
+    if (l[0] === l[1]) return false;
+    pesoMax = Math.max(pesoMax, l[2]); max = Math.max(max, v[l.i]);
+    if (!red.nodos[l[0]].visible || !red.nodos[l[1]].visible) return false;
+    entre++;
+    return l[2] >= pesoMin && (!sig || red.significativos[l.i]);
+  }).sort((a, b) => v[a.i] - v[b.i]);
+  // Percentil sobre las que quedan. Los empates con el valor de corte se incluyen
+  let corte = null;
+  if (valido && pct < 100 && lista.length) {
+    const n = Math.max(1, Math.ceil(lista.length * pct / 100 - 1e-9)), antes = lista.length;
+    corte = v[(sentido > 0 ? lista[antes - n] : lista[n - 1]).i];
+    lista = lista.filter(l => sentido > 0 ? v[l.i] >= corte : v[l.i] <= corte);
+    corte = { valor: corte, empates: lista.length > n };
+  }
+  const s = x => max ? x / max : 0, tono = x => TONOS_E[Math.min(4, Math.floor(5 * s(x)))], grosor = x => .7 + 4.3 * s(x);
+  for (const l of red.enlaces) { const x = v[l.i]; l.color = tono(x); l.grosor = grosor(x); l.alfa = .3 + .6 * s(x); }
+  grafo.enlaces = lista;
+  if (enlaceElegido && !lista.includes(enlaceElegido)) { enlaceElegido = null; mapa.closePopup(); }
+  grafo.dibujar();
+
+  $('campos-enlaces').hidden = !verEnlaces;
+  $('leyenda-e').innerHTML = [0, max / 2, max].map(x => `<span><i style="height:${grosor(x)}px;background:${tono(x)}"></i>${num(x, dec)}</span>`).join('');
+  const op = red.op, cortada = clave === 'distancia' && op.km != null || clave === 'tiempo' && op.horas != null;
+  $('nota-metrica-e').textContent = nota + (cortada ? ' Ojo: la regla de enlace ya limita esta variable, así que su máximo no es un resultado.' : '')
+    + (!red.enlace.exceso ? ' El exceso sobre el azar solo se calcula con enlaces secuenciales.' : '');
+  $('nota-enlaces').textContent = !verEnlaces ? 'Toca un nodo para ver solo las suyas.'
+    : !valido ? 'Escribe un porcentaje mayor que 0 y hasta 100.'
+    : `Se dibujan ${num(lista.length)} de las ${num(entre)} conexiones entre nodos visibles.`
+      + (corte ? ` Corte: ${num(corte.valor, dec + 1)}${corte.empates ? ', con empates incluidos' : ''}.` : '') + ` Peso máximo: ${num(pesoMax)}.`
+      + (sig && !lista.length ? ' Ninguna supera lo esperado por azar con estos filtros.' : '');
+  for (const b of $('atajos-e').children) b.setAttribute('aria-pressed', +b.dataset.p === pct);
 }
 function revisarVigencia() {
   $('vieja').hidden = !red || red.version === version;
@@ -658,53 +756,89 @@ function revisarVigencia() {
 
 // Distribución de la métrica elegida, siempre sobre la red completa
 const potencia = n => '10' + String(n).replace(/./g, c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c] || '⁻');
-function datosGrafico(clave) {
-  const v = red.nodo[clave], N = v.length, pos = v.filter(x => x > 0);
-  if (clave === 'clustering') {            // Entre 0 y 1: histograma con 10 intervalos iguales
-    const c = new Array(10).fill(0);
-    for (const x of v) c[Math.min(9, Math.floor(x * 10 + 1e-9))]++;
-    return { tipo: 'barras', puntos: c.map((n, i) => [i / 10, n / N, n]), ceros: N - pos.length };
-  }
-  if (clave === 'intermediacion' || clave === 'ponderada' || clave === 'ha') {   // Continuas: densidad con 5 intervalos por década
-    const c = new Map();
-    for (const x of pos) { const i = Math.floor(5 * Math.log10(x) + 1e-9); c.set(i, (c.get(i) || 0) + 1); }
-    return { tipo: 'densidad', ceros: N - pos.length, puntos: [...c].sort((a, b) => a[0] - b[0])
-      .map(([i, n]) => [10 ** ((i + .5) / 5), n / N / (10 ** ((i + 1) / 5) - 10 ** (i / 5)), n]) };
-  }
-  const c = new Map();                     // Enteras: fracción de nodos con cada valor
-  for (const x of pos) c.set(x, (c.get(x) || 0) + 1);
-  return { tipo: 'discreta', puntos: [...c].sort((a, b) => a[0] - b[0]).map(([x, n]) => [x, n / N, n]), ceros: N - pos.length };
+const EJE = { x0: 38, x1: 250, y0: 120, y1: 8 };
+const texto = (x, y, t, ancla = 'middle') => `<text x="${x}" y="${y}" text-anchor="${ancla}">${t}</text>`;
+function logLog(puntos, titulo) {
+  const { x0, x1, y0, y1 } = EJE;
+  const eje = i => {
+    const l = puntos.map(p => Math.log10(p[i])), min = l.reduce((a, b) => Math.min(a, b)), max = l.reduce((a, b) => Math.max(a, b));
+    const a = Math.floor(min + 1e-9), b = Math.max(a + 1, Math.ceil(max - 1e-9));
+    return { a, b, paso: Math.ceil((b - a) / 5) };
+  };
+  const ex = eje(0), ey = eje(1);
+  const X = v => x0 + (x1 - x0) * (Math.log10(v) - ex.a) / (ex.b - ex.a), Y = v => y0 - (y0 - y1) * (Math.log10(v) - ey.a) / (ey.b - ey.a);
+  let s = '';
+  for (let i = ex.a; i <= ex.b; i += ex.paso) s += texto(X(10 ** i), 136, potencia(i)) + `<path d="M${X(10 ** i)} ${y1}V${y0}"/>`;
+  for (let i = ey.a; i <= ey.b; i += ey.paso) s += texto(x0 - 5, Y(10 ** i) + 4, potencia(i), 'end') + `<path d="M${x0} ${Y(10 ** i)}H${x1}"/>`;
+  for (const p of puntos) s += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="2.5"><title>${titulo(p)}</title></circle>`;
+  return s;
+}
+function barras(cuentas, N, rotulos, titulo, conCero) {   // conCero: la primera barra son los valores exactamente 0
+  const { x0, x1, y0, y1 } = EJE, max = cuentas.reduce((a, b) => Math.max(a, b)), ancho = (x1 - x0) / cuentas.length;
+  let s = '';
+  for (const f of [0, .5, 1]) s += texto(x0 - 5, y0 - (y0 - y1) * f + 4, num(100 * f * max / N, max / N < .1 ? 1 : 0) + '%', 'end') + `<path d="M${x0} ${y0 - (y0 - y1) * f}H${x1}"/>`;
+  cuentas.forEach((n, i) => { const a = (y0 - y1) * n / max; s += `<rect${conCero && !i ? ' class="cero"' : ''} x="${x0 + ancho * i + 1}" y="${y0 - a}" width="${ancho - 2}" height="${a}"><title>${titulo(i, n)}</title></rect>`; });
+  for (const [i, t] of rotulos) s += texto(x0 + ancho * i, 136, t);
+  return s;
 }
 function distribucion() {
-  const clave = $('metrica').value, [nombre, dec] = METRICAS[clave], { tipo, puntos, ceros } = datosGrafico(clave);
-  const N = red.nodos.length, x0 = 38, x1 = 250, y0 = 120, y1 = 8;
-  const texto = (x, y, t, ancla = 'middle') => `<text x="${x}" y="${y}" text-anchor="${ancla}">${t}</text>`;
-  let s = '';
-  if (tipo === 'barras') {
-    const max = puntos.reduce((m, p) => Math.max(m, p[1]), 0), alto = f => (y0 - y1) * f / max;
-    for (const f of [0, .5, 1]) s += texto(x0 - 5, y0 - alto(f * max) + 4, num(100 * f * max, 0) + '%', 'end') + `<path d="M${x0} ${y0 - alto(f * max)}H${x1}"/>`;
-    for (const x of [0, .5, 1]) s += texto(x0 + (x1 - x0) * x, 136, num(x, 1));
-    for (const [x, f, n] of puntos) s += `<rect x="${x0 + (x1 - x0) * x + 1}" y="${y0 - alto(f)}" width="${(x1 - x0) / 10 - 2}" height="${alto(f)}"><title>${num(x, 1)} a ${num(x + .1, 1)}: ${num(n)} nodos</title></rect>`;
-  } else if (puntos.length) {
-    const eje = i => {
-      const l = puntos.map(p => Math.log10(p[i])), a = Math.floor(Math.min(...l) + 1e-9), b = Math.max(a + 1, Math.ceil(Math.max(...l) - 1e-9));
-      return { a, b, paso: Math.ceil((b - a) / 5) };
-    };
-    const ex = eje(0), ey = eje(1);
-    const X = v => x0 + (x1 - x0) * (Math.log10(v) - ex.a) / (ex.b - ex.a), Y = v => y0 - (y0 - y1) * (Math.log10(v) - ey.a) / (ey.b - ey.a);
-    for (let i = ex.a; i <= ex.b; i += ex.paso) s += texto(X(10 ** i), 136, potencia(i)) + `<path d="M${X(10 ** i)} ${y1}V${y0}"/>`;
-    for (let i = ey.a; i <= ey.b; i += ey.paso) s += texto(x0 - 5, Y(10 ** i) + 4, potencia(i), 'end') + `<path d="M${x0} ${Y(10 ** i)}H${x1}"/>`;
-    for (const [x, y, n] of puntos) s += `<circle cx="${X(x)}" cy="${Y(y)}" r="2.5"><title>${tipo === 'densidad' ? '≈ ' : ''}${num(x, dec + 1)}: ${num(n)} nodos</title></circle>`;
-  } else s = texto(144, 70, 'Todos los nodos valen 0');
+  const deE = graficoDe === 'enlaces', clave = $(deE ? 'metrica-e' : 'metrica').value;
+  const [nombre, dec] = (deE ? METRICAS_E : METRICAS)[clave], v = (deE ? red.enlace : red.nodo)[clave];
+  const N = v.length, que = deE ? 'conexiones' : 'nodos', pos = v.filter(x => x > 0), ceros = N - pos.length;
+  const max = v.reduce((a, b) => Math.max(a, b), 0);
+  let s = '', nota = '';
+  const sinCeros = ceros ? ` ${num(100 * ceros / N, 1)} % vale 0 y no cabe en esta escala.` : '';
+  if (!pos.length) s = texto(144, 70, N ? 'Todos los valores son 0' : 'No hay conexiones');
+  else if (clave === 'clustering') {
+    const c = new Array(11).fill(0);
+    for (const x of v) c[x > 0 ? Math.min(10, Math.max(1, Math.ceil(x * 10 - 1e-9))) : 0]++;
+    s = barras(c, N, [[.5, '=0'], [1, ''], [6, '0,5'], [11, '1']], (i, n) => `${i ? num((i - 1) / 10, 1) + ' a ' + num(i / 10, 1) : 'Exactamente 0'}: ${num(n)} nodos`, true);
+    nota = 'Porcentaje de nodos en cada intervalo de 0,1. La barra gris son los que valen exactamente 0.';
+  } else if (clave === 'distancia' || clave === 'exceso') {
+    const c = new Array(20).fill(0);
+    for (const x of v) c[Math.min(19, Math.floor(20 * x / max))]++;
+    s = barras(c, N, [[0, '0'], [10, num(max / 2, max < 10 ? 1 : 0)], [19.4, num(max, max < 10 ? 1 : 0)]], (i, n) => `${num(max * i / 20, 2)} a ${num(max * (i + 1) / 20, 2)}: ${num(n)} conexiones`);
+    nota = `Porcentaje de ${que} en 20 intervalos iguales.`;
+  } else if (/intermediacion|ponderada|ha|tiempo/.test(clave)) {   // Muchos órdenes de magnitud: 5 intervalos por década
+    const c = new Map();
+    for (const x of pos) { const i = Math.floor(5 * Math.log10(x) + 1e-9); c.set(i, (c.get(i) || 0) + 1); }
+    s = logLog([...c].sort((a, b) => a[0] - b[0]).map(([i, n]) => [10 ** ((i + .5) / 5), n / N / (10 ** ((i + 1) / 5) - 10 ** (i / 5)), n]),
+      ([x, , n]) => `≈ ${num(x, dec + 1)}: ${num(n)} ${que}`);
+    nota = 'Densidad de probabilidad en escala log-log, con intervalos logarítmicos.' + sinCeros;
+  } else {                                                          // Enteras: fracción con cada valor
+    const c = new Map();
+    for (const x of pos) c.set(x, (c.get(x) || 0) + 1);
+    s = logLog([...c].sort((a, b) => a[0] - b[0]).map(([x, n]) => [x, n / N, n]), ([x, , n]) => `${num(x)}: ${num(n)} ${que}`);
+    nota = `Fracción de ${que} con cada valor, en escala log-log.` + sinCeros;
+  }
   $('grafico').innerHTML = s + texto(144, 152, nombre);
-  $('titulo-grafico').textContent = 'Distribución: ' + nombre.toLowerCase();
-  $('nota-grafico').textContent = {
-    barras: 'Porcentaje de nodos en cada intervalo de 0,1.',
-    densidad: 'Densidad de probabilidad en escala log-log, con intervalos logarítmicos.',
-    discreta: 'Fracción de nodos con cada valor, en escala log-log.'
-  }[tipo] + (ceros ? ` ${num(100 * ceros / N, 1)} % de los nodos vale 0${tipo === 'barras' ? '' : ' y no cabe en esta escala'}.` : '');
+  $('grafico').style.setProperty('--serie', deE ? '#33698a' : '#c9501a');
+  $('titulo-grafico').textContent = `Distribución: ${nombre.toLowerCase()}`;
+  $('nota-grafico').textContent = nota;
+  $('g-nodos').setAttribute('aria-pressed', !deE);
+  $('g-enlaces').setAttribute('aria-pressed', deE);
+  $('bloque-ck').hidden = deE || clave !== 'clustering';
+  if (!$('bloque-ck').hidden) {
+    const c = new Map();
+    red.cercanos.forEach((k, i) => { if (k > 1) { const g = c.get(k) || [0, 0]; g[0] += v[i]; g[1]++; c.set(k, g); } });
+    const todos = [...c].sort((a, b) => a[0] - b[0]).map(([k, [t, n]]) => [k, t / n, n]), p = todos.filter(q => q[1] > 0);
+    $('grafico-ck').innerHTML = (p.length ? logLog(p, ([k, x, n]) => `k = ${k}: C = ${num(x, 3)} (${num(n)} nodos)`) : texto(144, 70, 'Sin triángulos')) + texto(144, 152, 'Número de vecinos k');
+    $('nota-ck').textContent = 'Escala log-log, para nodos con 2 vecinos o más. Los k altos suelen tener un solo nodo, así que son ruidosos.'
+      + (p.length < todos.length ? ` ${num(todos.length - p.length)} valores de k tienen C = 0 y no se dibujan.` : '');
+  }
 }
 
+function fichaEnlace(l) {
+  const div = document.createElement('div'), t = document.createElement('strong'), lugar = n => `${num(n.lat, 3)}, ${num(n.lon, 3)}`;
+  t.textContent = `${lugar(red.nodos[l[0]])} ${red.op.dirigida ? '→' : '—'} ${lugar(red.nodos[l[1]])}`;
+  div.append(t);
+  for (const [k, [nombre, dec]] of Object.entries(METRICAS_E)) if (red.enlace[k]) {
+    div.append(document.createElement('br'), `${nombre}: ${num(red.enlace[k][l.i], dec)}`);
+    if (k === 'exceso') div.append(document.createElement('br'), `Repeticiones esperadas por azar: ${num(red.enlace.esperado[l.i], 3)}`
+      + (red.significativos[l.i] ? ' (las supera)' : ' (no concluyente)'));
+  }
+  return div;
+}
 function fichaNodo(n) {
   const div = document.createElement('div'), t = document.createElement('strong');
   t.textContent = `Celda ${num(n.lat, 3)}, ${num(n.lon, 3)}`;
@@ -731,7 +865,11 @@ $('csv-nodos').onclick = () => {
   const c = Object.keys(METRICAS).filter(k => red.nodo[k]);
   descargar('nodos.csv', [['id', 'latitud', 'longitud', ...c], ...red.nodos.map(n => [n.i, n.lat.toFixed(6), n.lon.toFixed(6), ...c.map(k => red.nodo[k][n.i])])]);
 };
-$('csv-enlaces').onclick = () => descargar('enlaces.csv', [['origen', 'destino', 'peso'], ...red.enlaces]);
+$('csv-enlaces').onclick = () => {
+  const c = Object.keys(red.enlace), sig = red.significativos;
+  descargar('enlaces.csv', [['origen', 'destino', ...c, ...(sig ? ['supera_azar'] : [])],
+    ...red.enlaces.map(l => [l[0], l[1], ...c.map(k => red.enlace[k][l.i]), ...(sig ? [sig[l.i] ? 1 : 0] : [])])]);
+};
 
 function cambiarVista(v) {
   vista = v;
@@ -739,7 +877,7 @@ function cambiarVista(v) {
     $('vista-' + p).hidden = p !== v;
     $('ir-' + p).setAttribute('aria-pressed', p === v);
   }
-  mapa.closePopup(); elegido = null;
+  mapa.closePopup(); elegido = enlaceElegido = null;
   mapa.removeLayer(v === 'red' ? capa : grafo);
   (v === 'red' ? grafo : capa).addTo(mapa);
   revisarVigencia();
@@ -750,7 +888,7 @@ $('ir-red').onclick = () => cambiarVista('red');
 $('tipo').onchange = ajustarCampos;
 $('calcular').onclick = calcular;
 $('metrica').replaceChildren(...Object.entries(METRICAS).map(([k, m]) => new Option(m[0], k)));
-$('metrica').onchange = () => { pintarNodos(); distribucion(); };
+$('metrica').onchange = () => { graficoDe = 'nodos'; pintarNodos(); distribucion(); };
 $('escala').onchange = $('r-max').oninput = pintarNodos;
 $('ver-enlaces').onclick = () => {
   verEnlaces = !verEnlaces;
@@ -758,13 +896,19 @@ $('ver-enlaces').onclick = () => {
   $('ver-enlaces').textContent = verEnlaces ? 'Ocultar conexiones' : 'Mostrar conexiones';
   pintarNodos();
 };
-$('top').oninput = $('peso-min').oninput = $('max-enlaces').oninput = pintarNodos;
-$('atajos').replaceChildren(...[1, 5, 10, 20, 50, 100].map(p => {
-  const b = document.createElement('button');
-  b.type = 'button'; b.dataset.p = p; b.textContent = p === 100 ? 'Todos' : p + '%';
-  b.onclick = () => { $('top').value = p; pintarNodos(); };
-  return b;
-}));
+$('top').oninput = pintarNodos;
+for (const id of ['top-e', 'peso-min', 'solo-sig', 'extremo']) $(id).oninput = pintarEnlaces;
+for (const [caja, campo, f] of [['atajos', 'top', pintarNodos], ['atajos-e', 'top-e', pintarEnlaces]])
+  $(caja).replaceChildren(...[1, 5, 10, 20, 50, 100].map(p => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.p = p; b.textContent = p === 100 ? 'Todos' : p + '%';
+    b.onclick = () => { $(campo).value = p; f(); };
+    return b;
+  }));
+$('metrica-e').replaceChildren(...Object.entries(METRICAS_E).map(([k, m]) => new Option(m[0], k)));
+$('metrica-e').onchange = () => { graficoDe = 'enlaces'; pintarEnlaces(); distribucion(); };
+$('g-nodos').onclick = () => { graficoDe = 'nodos'; distribucion(); };
+$('g-enlaces').onclick = () => { graficoDe = 'enlaces'; distribucion(); };
 ajustarCampos();
 
 leer('data/indice.json').then(ind => {
