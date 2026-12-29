@@ -507,12 +507,14 @@ const METRICAS = {
 const TONOS_E = ['#86a9bd', '#5a8aa6', '#33698a', '#1b4a69', '#0b2c44'];
 const METRICAS_E = {
   peso: ['Peso (repeticiones)', 0, 'Cuántas veces se repite la conexión.'],
-  distancia: ['Distancia media (km)', 1, 'Promedio entre los incendios que forman la conexión.'],
-  tiempo: ['Tiempo medio entre incendios (h)', 2, 'Promedio de horas entre un incendio y el otro.'],
+  distancia: ['Distancia media (km)', 1, 'Promedio entre los incendios que forman la conexión. Se marca más lo más cercano.'],
+  tiempo: ['Tiempo medio entre incendios (h)', 2, 'Promedio de horas entre un incendio y el otro. Se marca más lo que ocurre en menos tiempo.'],
   exceso: ['Exceso sobre el azar (−log₁₀ p)', 2, 'Cuánto más se repite que si los incendios se barajaran. Un 3 equivale a una probabilidad de 1 en 1.000. No considera la estacionalidad.'],
   intermediacion: ['Intermediación de la conexión', 6, 'Fracción de caminos mínimos que pasan por ella.'],
   ponderada: ['Intermediación ponderada por peso', 6, 'Igual que la anterior, pero cada conexión mide 1/peso.']
 };
+// En estas métricas lo relevante es el valor bajo: el grosor va al revés
+const AL_REVES = ['distancia', 'tiempo'];
 let verEnlaces = true, enlaceElegido = null, graficoDe = 'nodos';
 let red = null, obrero = null, vista = 'datos', elegido = null;
 
@@ -734,14 +736,20 @@ function pintarEnlaces() {
     lista = lista.filter(l => sentido > 0 ? v[l.i] >= corte : v[l.i] <= corte);
     corte = { valor: corte, empates: lista.length > n };
   }
-  const s = x => max ? x / max : 0, tono = x => TONOS_E[Math.min(4, Math.floor(5 * s(x)))], grosor = x => .7 + 4.3 * s(x);
+  // Al revés: 0 da el grosor máximo y la mediana da un cuarto. Se usa la mediana y no el máximo
+  // porque unos pocos valores enormes harían que casi todas las conexiones se vieran iguales
+  const inversa = AL_REVES.includes(clave), propios = red.enlaces.filter(l => l[0] !== l[1]).map(l => v[l.i]).sort((a, b) => a - b);
+  const mediana = propios.length ? propios[propios.length >> 1] : 0;
+  const s = inversa ? x => mediana ? (mediana / (mediana + x)) ** 2 : +(x === 0) : x => max ? x / max : 0;
+  const tono = x => TONOS_E[Math.min(4, Math.floor(5 * s(x)))], grosor = x => .7 + 4.3 * s(x);
   for (const l of red.enlaces) { const x = v[l.i]; l.color = tono(x); l.grosor = grosor(x); l.alfa = .3 + .6 * s(x); }
-  grafo.enlaces = lista;
+  // Las más marcadas quedan encima
+  grafo.enlaces = inversa ? lista.reverse() : lista;
   if (enlaceElegido && !lista.includes(enlaceElegido)) { enlaceElegido = null; mapa.closePopup(); }
   grafo.dibujar();
 
   $('campos-enlaces').hidden = !verEnlaces;
-  $('leyenda-e').innerHTML = [0, max / 2, max].map(x => `<span><i style="height:${grosor(x)}px;background:${tono(x)}"></i>${num(x, dec)}</span>`).join('');
+  $('leyenda-e').innerHTML = [0, inversa ? mediana : max / 2, max].map(x => `<span><i style="height:${grosor(x)}px;background:${tono(x)}"></i>${num(x, dec)}${inversa && x === mediana ? ' (mediana)' : ''}</span>`).join('');
   const op = red.op, cortada = clave === 'distancia' && op.km != null || clave === 'tiempo' && op.horas != null;
   $('nota-metrica-e').textContent = nota + (cortada ? ' Ojo: la regla de enlace ya limita esta variable, así que su máximo no es un resultado.' : '')
     + (!red.enlace.exceso ? ' El exceso sobre el azar solo se calcula con enlaces secuenciales.' : '');
@@ -931,7 +939,9 @@ for (const [caja, campo, f] of [['atajos', 'top', pintarNodos], ['atajos-e', 'to
     return b;
   }));
 $('metrica-e').replaceChildren(...Object.entries(METRICAS_E).map(([k, m]) => new Option(m[0], k)));
-$('metrica-e').onchange = () => { graficoDe = 'enlaces'; pintarEnlaces(); distribucion(); };
+$('metrica-e').onchange = () => {
+  $('extremo').value = AL_REVES.includes($('metrica-e').value) ? '-1' : '1';
+  graficoDe = 'enlaces'; pintarEnlaces(); distribucion(); };
 $('g-nodos').onclick = () => { graficoDe = 'nodos'; distribucion(); };
 $('g-enlaces').onclick = () => { graficoDe = 'enlaces'; distribucion(); };
 ajustarCampos();
