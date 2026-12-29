@@ -10,7 +10,7 @@
   html, body { height: 100%; margin: 0; }
   body { display: flex; font: 15px/1.4 system-ui, sans-serif; color: #22282b; }
   #panel { width: 300px; padding: 20px; overflow-y: auto; background: #fff; border-right: 1px solid #d5dadc; }
-  #mapa { flex: 1; min-width: 0; }
+  #mapa { position: relative; flex: 1; min-width: 0; }
   h1 { font-size: 21px; margin: 0 0 2px; }
   p { margin: 0; }
   .nota { font-size: 13px; color: #566065; }
@@ -54,7 +54,12 @@
   input[type=range] { display: block; width: 100%; margin: 12px 0 0; accent-color: #a33208; }
   #ver-enlaces[aria-pressed=true] { background: #26465a; color: #fff; border-color: #26465a; }
   h2 { margin: 22px 0 0; padding-top: 14px; border-top: 1px solid #d5dadc; font-size: 16px; }
-  #vista-red h2 + label { margin-top: 8px; } h2 + button { margin-top: 8px !important; }
+  .seccion { margin: 0; border: 0; }
+  .seccion > summary { padding: 0; list-style: none; pointer-events: none; }
+  .seccion > summary::-webkit-details-marker { display: none; }
+  .seccion > summary + label { margin-top: 8px; } .seccion > summary + button { margin-top: 8px !important; }
+  #sec-metricas h2 { margin-top: 14px; padding: 0; border: 0; font-size: 13px; }
+  #asa, #ficha { display: none; }
   #leyenda-e { margin: 8px 0 4px; font-size: 13px; }
   #leyenda-e span { display: flex; align-items: center; gap: 8px; }
   #leyenda-e i { display: block; width: 34px; border-radius: 2px; }
@@ -76,18 +81,59 @@
   #grafico line { stroke: #26465a; stroke-width: 1.5; } #grafico line.neutro { stroke-dasharray: 4 3; stroke: #566065; }
   #grafico rect.cero { fill: #98a3a8; }
   #leyenda, #leyenda-red { flex-wrap: wrap; }
+
+  /* ---------- Celular: mapa a pantalla completa y panel como hoja que sube desde abajo ---------- */
   @media (max-width: 700px) {
-    body { flex-direction: column; }
-    #panel { width: 100%; max-height: 48%; padding: 12px 16px; border: 0; border-bottom: 1px solid #d5dadc; }
-    details[open] { grid-column: 1 / -1; }
+    :root { --barra: 112px; }                 /* lo que queda a la vista con el panel cerrado */
+    body { display: block; overflow: hidden; }
+    #mapa { position: fixed; inset: 0; z-index: 0; }
+    #panel { position: fixed; inset: auto 0 0; z-index: 2; display: flex; flex-direction: column; width: auto;
+      height: 62vh; height: 62dvh; padding: 0 16px 20px; border: 0; border-radius: 14px 14px 0 0;
+      box-shadow: 0 -2px 14px #0003; overscroll-behavior: contain; transition: height .22s; }
+    #panel.cerrado { height: var(--barra); overflow: hidden; }
+    #panel.cerrado > :not(#asa, #pasos) { visibility: hidden; }
+    #panel > * { flex-shrink: 0; }
+    #asa { order: -3; position: sticky; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: center;
+      height: 48px; margin: 0; padding: 6px 2px 0; border: 0; border-radius: 0; font-size: 15px; text-align: left; }
+    #asa::before { content: ''; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: #b9c2c6; }
+    #asa b { color: #a33208; }
+    #pasos { order: -2; position: sticky; top: 48px; z-index: 3; margin: 0 -16px; padding: 4px 16px 12px; background: #fff; }
+    h1 { order: -1; margin-top: 4px; } h1 + .nota { order: -1; }
+
+    /* Controles cómodos para el dedo. Con 16px, iPhone no acerca la página al tocar un campo */
+    select, button, input[type=number] { min-height: 44px; font-size: 16px; }
+    label, .rotulo, .lista label, summary, .casilla { font-size: 15px; }
+    .nota, #globales, #grupos, #vieja { font-size: 14px; }
+    .atajos button { min-height: 44px; font-size: 14px; }
+    .acciones button { min-height: 36px; font-size: 15px; }
+    .lista label { padding: 9px 0; }
+    input[type=checkbox] { flex: none; width: 20px; height: 20px; margin-top: 1px !important; }
+    .casilla { padding: 6px 0; }
+    input[type=range] { height: 30px; margin-top: 8px; }
+    #globales td { padding: 6px 0; }
     #filtros { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
-    label { margin-top: 8px; } #filtros button { margin-top: 27px; }
-    #resumen { margin: 10px 0; padding: 8px 0; }
+    #filtros > * { grid-column: 1 / -1; } #filtros > details:not([open]) { grid-column: auto; }
+
+    .seccion { border-top: 1px solid #d5dadc; }
+    .seccion > summary { display: flex; justify-content: space-between; align-items: center; min-height: 52px; pointer-events: auto; }
+    .seccion > summary::after { content: ''; width: 8px; height: 8px; margin: 0 4px 4px 0; border: solid #566065; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+    .seccion[open] > summary::after { margin: 4px 4px 0 0; transform: rotate(225deg); }
+    .seccion h2, #sec-metricas h2 { margin: 0; padding: 0; border: 0; font-size: 17px; }
+    .seccion[open] { padding-bottom: 16px; }
+    #resultado { scroll-margin-top: 112px; border: 0; }
+
+    /* La ficha va abajo, sobre la barra, en vez de tapar el mapa */
+    #ficha.abierta { position: fixed; inset: auto 10px calc(var(--barra) + 10px); z-index: 1; display: block; max-height: 36vh;
+      overflow-y: auto; padding: 12px 48px 12px 14px; background: #fff; border-radius: 10px; box-shadow: 0 2px 12px #0004; font-size: 14px; }
+    #cerrar-ficha { position: absolute; top: 0; right: 0; width: 44px; margin: 0; border: 0; background: none; font-size: 22px; }
+    .leaflet-bottom { bottom: var(--barra); }  /* créditos del mapa siempre a la vista */
   }
+  @media (max-width: 700px) and (prefers-reduced-motion: reduce) { #panel { transition: none; } }
 </style>
 </head>
 <body>
-<div id="panel">
+<div id="panel" class="cerrado">
+  <button id="asa" type="button" aria-expanded="false" aria-controls="panel"><span id="asa-texto">Cargando datos…</span><b id="asa-accion">Abrir</b></button>
   <h1>Incendios Chile</h1>
   <p class="nota">Registro histórico de incendios forestales</p>
   <div id="pasos">
@@ -170,7 +216,7 @@
     <p id="vieja" hidden>Cambiaste los datos. Esta red es de la selección anterior: vuelve a calcularla.</p>
     <div id="resultado" hidden>
       <p class="nota" id="red-dataset"></p>
-      <h2>Nodos</h2>
+      <details class="seccion" id="sec-nodos" open><summary><h2>Nodos</h2></summary>
       <label>Tamaño de los nodos según <select id="metrica"></select></label>
       <p class="nota" id="nota-metrica" style="margin-top:4px" hidden>Los caminos pasan por las conexiones más repetidas: cada una mide 1/peso.</p>
       <div id="leyenda-red"></div>
@@ -188,7 +234,8 @@
       <input id="top" type="number" min="0.1" max="100" step="any" value="100">
       <p class="nota" id="nota-top" style="margin-top:4px" aria-live="polite"></p>
 
-      <h2>Conexiones</h2>
+      </details>
+      <details class="seccion" id="sec-conexiones" open><summary><h2>Conexiones</h2></summary>
       <button id="ver-enlaces" type="button" aria-pressed="true">Ocultar conexiones</button>
       <div id="campos-enlaces">
         <label>Grosor y color según <select id="metrica-e"></select></label>
@@ -203,7 +250,8 @@
       </div>
       <p class="nota" id="nota-enlaces" style="margin-top:6px" aria-live="polite"></p>
 
-      <h2>Distribución</h2>
+      </details>
+      <details class="seccion" id="sec-distribucion" open><summary><h2>Distribución</h2></summary>
       <div class="par" id="elegir-grafico">
         <button id="g-nodos" type="button" aria-pressed="true">Nodos</button>
         <button id="g-enlaces" type="button" aria-pressed="false">Conexiones</button>
@@ -216,8 +264,10 @@
         <svg id="grafico-ck" viewBox="0 0 262 156" role="img" aria-labelledby="titulo-ck"></svg>
         <p class="nota" id="nota-ck"></p>
       </div>
-      <p class="rotulo">Métricas globales (red completa)</p>
+      </details>
+      <details class="seccion" id="sec-metricas" open><summary><h2>Métricas globales (red completa)</h2></summary>
       <table id="globales"></table>
+      </details>
       <div class="par"><button id="csv-nodos" type="button">Nodos CSV</button><button id="csv-enlaces" type="button">Enlaces CSV</button></div>
     </div>
   </div>
@@ -225,6 +275,7 @@
     Si ves un incendio, llama al 130 (CONAF) o al 132 (Bomberos).</p>
 </div>
 <div id="mapa"></div>
+<div id="ficha" role="status"><button id="cerrar-ficha" type="button" aria-label="Cerrar">×</button><div id="ficha-texto"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -242,6 +293,41 @@ const mapa = L.map('mapa').setView([-36.8, -72.5], 6);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19, attribution: '&copy; OpenStreetMap'
 }).addTo(mapa);
+
+/* ---------- Celular ----------
+   La misma página sirve para todo. El CSS cambia la distribución cuando la pantalla mide 700px o menos,
+   y este bloque agrega lo que el CSS no puede hacer: abrir y cerrar el panel, y mover la ficha. */
+const pantallaChica = matchMedia('(max-width: 700px)'), DEDO = matchMedia('(pointer: coarse)').matches;
+function abrirPanel(abrir) {
+  $('panel').classList.toggle('cerrado', !abrir);
+  $('asa').setAttribute('aria-expanded', abrir);
+  $('asa-accion').textContent = abrir ? 'Ver mapa' : 'Abrir';
+  if (abrir && pantallaChica.matches) cerrarFicha();
+}
+function adaptar() {
+  const chica = pantallaChica.matches;
+  for (const s of document.querySelectorAll('.seccion')) {
+    s.open = !chica || s.id === 'sec-nodos';           // En el computador van siempre desplegadas
+    s.firstElementChild.tabIndex = chica ? 0 : -1;
+  }
+  cerrarFicha();
+  mapa.invalidateSize();
+}
+function abrirFicha(donde, contenido) {
+  if (!pantallaChica.matches) { L.popup({ maxWidth: 320 }).setLatLng(donde).setContent(contenido).openOn(mapa); return; }
+  $('ficha-texto').replaceChildren(contenido);
+  $('ficha').classList.add('abierta');
+  $('ficha').scrollTop = 0;
+  abrirPanel(false);
+  // Si el punto quedó detrás de la ficha, el mapa sube lo necesario
+  const falta = mapa.latLngToContainerPoint(donde).y - ($('ficha').offsetTop - 40);
+  if (falta > 0) mapa.panBy([0, falta]);
+}
+function cerrarFicha() { mapa.closePopup(); $('ficha').classList.remove('abierta'); }
+$('asa').onclick = () => abrirPanel($('panel').classList.contains('cerrado'));
+$('cerrar-ficha').onclick = cerrarFicha;
+pantallaChica.onchange = adaptar;
+adaptar();
 
 /* ---------- Capa de puntos: un solo canvas, soporta más de 100 mil ---------- */
 const Puntos = L.Layer.extend({
@@ -294,6 +380,13 @@ const Puntos = L.Layer.extend({
       const e = this.puntos[i], dx = e.x * esc - o.x - p.x, dy = e.y * esc - o.y - p.y;
       if (dx * dx + dy * dy <= (e.r + 3) ** 2) return e;
     }
+    if (!DEDO) return;
+    let cerca, min = 14 ** 2;                            // El dedo es menos preciso: vale el más cercano
+    for (const e of this.puntos) {
+      const d = (e.x * esc - o.x - p.x) ** 2 + (e.y * esc - o.y - p.y) ** 2;
+      if (d < min) { min = d; cerca = e; }
+    }
+    return cerca;
   }
 });
 const capa = new Puntos().addTo(mapa);
@@ -301,8 +394,9 @@ mapa.on('click', ev => {
   const enRed = vista === 'red', e = (enRed ? grafo : capa).en(ev.containerPoint);
   const l = enRed && !e ? grafo.enlaceEn(ev.containerPoint) : null;
   if (enRed) { elegido = e ? e.i : null; enlaceElegido = l; grafo.dibujar(); }
-  if (e) L.popup().setLatLng([e.lat, e.lon]).setContent(enRed ? fichaNodo(e) : ficha(e)).openOn(mapa);
-  else if (l) L.popup({ maxWidth: 320 }).setLatLng(ev.latlng).setContent(fichaEnlace(l)).openOn(mapa);
+  if (e) abrirFicha([e.lat, e.lon], enRed ? fichaNodo(e) : ficha(e));
+  else if (l) abrirFicha(ev.latlng, fichaEnlace(l));
+  else cerrarFicha();
 });
 mapa.on('mousemove', ev => {
   const sobre = (vista === 'red' ? grafo : capa).en(ev.containerPoint) || (vista === 'red' && grafo.enlaceEn(ev.containerPoint));
@@ -400,7 +494,8 @@ function dibujarZona(encuadrar) {
   // Un borde sin definir se dibuja en el límite del territorio
   marco = L.rectangle([[s ?? -57, o ?? -77], [n ?? -17, e ?? -66]],
     { color: '#1f3440', weight: 2, dashArray: '6 4', fill: false, interactive: false }).addTo(mapa);
-  if (encuadrar && ![s, n, o, e].includes(null)) mapa.fitBounds(marco.getBounds(), { padding: [30, 30] });
+  if (encuadrar && ![s, n, o, e].includes(null)) mapa.fitBounds(marco.getBounds(),
+    { paddingTopLeft: [30, 30], paddingBottomRight: [30, 30 + (pantallaChica.matches ? $('panel').offsetHeight : 0)] });
 }
 
 /* ---------- Dibujo ---------- */
@@ -539,7 +634,7 @@ const Grafo = Puntos.extend({
   enlaceEn(p) {
     if (!verEnlaces || !red) return null;
     const esc = 2 ** mapa.getZoom(), o = mapa.getPixelBounds().min, N = red.nodos;
-    let mejor = null, min = 25;
+    let mejor = null, min = DEDO ? 144 : 25;
     for (const l of this.enlaces) {
       const a = N[l[0]], b = N[l[1]];
       const ax = a.x * esc - o.x - p.x, ay = a.y * esc - o.y - p.y, dx = (b.x - a.x) * esc, dy = (b.y - a.y) * esc;
@@ -614,7 +709,7 @@ function calcular() {
   if (conFecha.length < 2) { $('estado').textContent = 'El dataset elegido tiene menos de dos incendios.'; return; }
   const eventos = conFecha.map(e => ({ lat: e.lat, lon: e.lon, ha: e.ha, orden: e.orden,
     t: Date.parse(e.fecha.replace(' ', 'T') + 'Z') / 36e5 })).sort((a, b) => a.t - b.t || a.orden - b.orden);
-  red = null; elegido = enlaceElegido = null; mapa.closePopup(); mostrarRed();
+  red = null; elegido = enlaceElegido = null; cerrarFicha(); mostrarRed();
   $('estado').textContent = `Construyendo la red con ${num(eventos.length)} incendios…`;
   $('calcular').textContent = 'Cancelar';
   const dataset = describir();
@@ -638,6 +733,8 @@ function calcular() {
       $('estado').textContent = 'Calculando intermediación…';
       mostrarRed();
       $('resultado').scrollIntoView({ block: 'start' });
+      if (pantallaChica.matches) abrirPanel(false);   // Para que se vea la red recién calculada
+      revisarVigencia();
     } else if (data.tipo === 'avance') {
       $('estado').textContent = `Calculando ${METRICAS[data.clave][0].toLowerCase()}: ${Math.floor(100 * data.p)} %. Lo demás ya está listo.`;
     } else {
@@ -704,7 +801,7 @@ function pintarNodos() {
   const corte = !valido || pct === 100 ? -Infinity : orden[N - Math.max(1, Math.ceil(N * pct / 100 - 1e-9))].valor;
   for (const n of orden) n.visible = n.valor >= corte;
   const vis = orden.filter(n => n.visible);
-  if (elegido !== null && !red.nodos[elegido].visible) { elegido = null; mapa.closePopup(); }
+  if (elegido !== null && !red.nodos[elegido].visible) { elegido = null; cerrarFicha(); }
   // Los de mayor valor quedan encima
   grafo.puntos = vis;
   pintarEnlaces();
@@ -745,7 +842,7 @@ function pintarEnlaces() {
   for (const l of red.enlaces) { const x = v[l.i]; l.color = tono(x); l.grosor = grosor(x); l.alfa = .3 + .6 * s(x); }
   // Las más marcadas quedan encima
   grafo.enlaces = inversa ? lista.reverse() : lista;
-  if (enlaceElegido && !lista.includes(enlaceElegido)) { enlaceElegido = null; mapa.closePopup(); }
+  if (enlaceElegido && !lista.includes(enlaceElegido)) { enlaceElegido = null; cerrarFicha(); }
   grafo.dibujar();
 
   $('campos-enlaces').hidden = !verEnlaces;
@@ -762,6 +859,7 @@ function pintarEnlaces() {
 }
 function revisarVigencia() {
   $('vieja').hidden = !red || red.version === version;
+  $('asa-texto').textContent = vista === 'red' && red ? `Red: ${num(red.global.nodos)} nodos` : `${num(visibles.length)} incendios`;
   $('dataset').textContent = visibles.length ? `${num(visibles.length)} incendios: ${describir()}` : 'Sin incendios. Revisa los filtros en «Datos».';
 }
 
@@ -910,11 +1008,12 @@ function cambiarVista(v) {
     $('vista-' + p).hidden = p !== v;
     $('ir-' + p).setAttribute('aria-pressed', p === v);
   }
-  mapa.closePopup(); elegido = enlaceElegido = null;
+  cerrarFicha(); elegido = enlaceElegido = null;
   mapa.removeLayer(v === 'red' ? capa : grafo);
   (v === 'red' ? grafo : capa).addTo(mapa);
   revisarVigencia();
   $('panel').scrollTop = 0;
+  abrirPanel(true);
 }
 $('ir-datos').onclick = () => cambiarVista('datos');
 $('ir-red').onclick = () => cambiarVista('red');
