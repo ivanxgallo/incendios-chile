@@ -170,6 +170,30 @@ function metricas({ nodos, enlaces }, dirigida) {
     clustering[i] = t / (k * (k - 1));
     cerrados += t; posibles += k * (k - 1);
   }
+  // Asortatividad, sobre la misma red sin dirección ni autoenlaces.
+  // knn: grado promedio de los vecinos. r: correlación entre los grados de los extremos de cada enlace.
+  // pendiente: exponente mu del ajuste knn(k) ~ k^mu en log-log, sobre el promedio de knn para cada k.
+  // Cada punto pesa según sus extremos de enlace (nodos * k), que es lo que fija su precisión.
+  // Ajustar nodo a nodo sesga mu hacia arriba, porque promedia logaritmos de valores muy ruidosos
+  const knn = cercanos.map((k, i) => {
+    let s = 0;
+    for (let q = ini[i]; q < ini[i + 1]; q++) s += cercanos[v[q]];
+    return k ? s / k : 0;
+  });
+  let sk = 0, sk2 = 0, sk3 = 0, skk = 0;
+  cercanos.forEach((k, i) => { sk += k; sk2 += k * k; sk3 += k ** 3; skk += k * k * knn[i]; });
+  const varianza = sk3 * sk - sk2 * sk2;
+  const asortatividad = varianza > 1e-9 * sk3 * sk ? (skk * sk - sk2 * sk2) / varianza : null;
+  const porK = new Map();
+  cercanos.forEach((k, i) => { if (k) { const q = porK.get(k) || [0, 0]; q[0] += knn[i]; q[1]++; porK.set(k, q); } });
+  const xy = [...porK].map(([k, [t, n]]) => [Math.log(k), Math.log(t / n), n * k]);
+  let ajuste = null;
+  if (xy.length > 2) {
+    const suma = f => xy.reduce((s, p) => s + p[2] * f(p), 0), W = suma(() => 1);
+    const mx = suma(p => p[0]) / W, my = suma(p => p[1]) / W, sxx = suma(p => (p[0] - mx) ** 2);
+    const mu = suma(p => (p[0] - mx) * (p[1] - my)) / sxx, c = my - mu * mx;
+    ajuste = { mu, c, error: Math.sqrt(suma(p => (p[1] - c - mu * p[0]) ** 2) / (xy.length - 2) / sxx) };
+  }
   // Componente gigante (sin considerar dirección)
   const comp = new Int32Array(N).fill(-1);
   let componentes = 0, gigante = 0;
@@ -188,7 +212,8 @@ function metricas({ nodos, enlaces }, dirigida) {
   for (const n of dist.values()) entropia -= n / N * Math.log2(n / N);
   const E = enlaces.length, propios = E - autoenlaces;
   return {
-    nodo: { grado, entrada, salida, fuerza, clustering }, cercanos,
+    nodo: { grado, entrada, salida, fuerza, clustering, knn }, cercanos,
+    asortatividad: { r: asortatividad, neutro: sk ? sk2 / sk : 0, ajuste },
     global: {
       nodos: N, enlaces: E, autoenlaces,
       densidad: N > 1 ? propios * (dirigida ? 1 : 2) / (N * (N - 1)) : 0,
