@@ -72,6 +72,8 @@
   #grafico, #grafico-ck { display: block; width: 100%; margin-top: 4px; font-size: 10px; fill: #566065; }
   #grafico path, #grafico-ck path { stroke: #e3e7e8; }
   #grafico circle, #grafico rect, #grafico-ck circle { fill: var(--serie, #c9501a); }
+  #grafico-ck rect { fill: #c9501a; }
+  #grafico line { stroke: #26465a; stroke-width: 1.5; } #grafico line.neutro { stroke-dasharray: 4 3; stroke: #566065; }
   #grafico rect.cero { fill: #98a3a8; }
   #leyenda, #leyenda-red { flex-wrap: wrap; }
   @media (max-width: 700px) {
@@ -210,8 +212,8 @@
       <svg id="grafico" viewBox="0 0 262 156" role="img" aria-labelledby="titulo-grafico"></svg>
       <p class="nota" id="nota-grafico"></p>
       <div id="bloque-ck">
-        <p class="rotulo">Clustering promedio según los vecinos, C(k)</p>
-        <svg id="grafico-ck" viewBox="0 0 262 156" role="img" aria-label="Clustering promedio según número de vecinos"></svg>
+        <p class="rotulo" id="titulo-ck"></p>
+        <svg id="grafico-ck" viewBox="0 0 262 156" role="img" aria-labelledby="titulo-ck"></svg>
         <p class="nota" id="nota-ck"></p>
       </div>
       <p class="rotulo">Métricas globales (red completa)</p>
@@ -498,7 +500,7 @@ $('limpiar').onclick = () => { for (const f of [region, causa, mes]) f.elegir([]
 const TONOS = ['#eda35f', '#e07b35', '#c9501a', '#9c340c', '#661c05'];
 const METRICAS = {
   grado: ['Grado', 0], entrada: ['Grado de entrada', 0], salida: ['Grado de salida', 0],
-  fuerza: ['Fuerza (grado con peso)', 0], clustering: ['Coeficiente de clustering', 3],
+  fuerza: ['Fuerza (grado con peso)', 0], clustering: ['Coeficiente de clustering', 3], knn: ['Grado promedio de los vecinos (k_nn)', 2],
   intermediacion: ['Intermediación (betweenness)', 5],
   ponderada: ['Intermediación ponderada por peso', 5], incendios: ['Número de incendios', 0], ha: ['Hectáreas quemadas', 0]
 };
@@ -614,7 +616,7 @@ function calcular() {
   $('estado').textContent = `Construyendo la red con ${num(eventos.length)} incendios…`;
   $('calcular').textContent = 'Cancelar';
   const dataset = describir();
-  obrero = new Worker('red.js?v=3');
+  obrero = new Worker('red.js?v=4');
   obrero.onerror = () => { detener(); $('estado').textContent = 'No se pudo cargar red.js. Revisa que esté subido junto a index.html.'; };
   obrero.onmessage = ({ data }) => {
     if (data.tipo === 'error') {
@@ -662,6 +664,7 @@ function mostrarRed() {
     ['Densidad', num(g.densidad, 5)], ['Conectividad promedio ⟨k⟩', num(g.gradoMedio, 2)],
     ['Entropía de grado (bits)', num(g.entropia, 3)],
     ['Clustering promedio', num(g.clustering, 4)], ['Clustering global (transitividad)', num(g.transitividad, 4)],
+    ['Asortatividad r', red.asortatividad.r === null ? 'no definida' : num(red.asortatividad.r, 4)],
     ['Intermediación promedio', g.intermediacion === undefined ? '…' : num(g.intermediacion, 6)],
     ['Intermediación ponderada promedio', g.ponderada === undefined ? '…' : num(g.ponderada, 6)],
     ['Distancia media entre incendios unidos', num(mediaE('distancia'), 1) + ' km'],
@@ -758,10 +761,11 @@ function revisarVigencia() {
 const potencia = n => '10' + String(n).replace(/./g, c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c] || '⁻');
 const EJE = { x0: 38, x1: 250, y0: 120, y1: 8 };
 const texto = (x, y, t, ancla = 'middle') => `<text x="${x}" y="${y}" text-anchor="${ancla}">${t}</text>`;
-function logLog(puntos, titulo) {
+// lineas: [[función y(x), clase]], rectas de referencia; extra: valores que deben caber en el eje y
+function logLog(puntos, titulo, lineas = [], extra = []) {
   const { x0, x1, y0, y1 } = EJE;
   const eje = i => {
-    const l = puntos.map(p => Math.log10(p[i])), min = l.reduce((a, b) => Math.min(a, b)), max = l.reduce((a, b) => Math.max(a, b));
+    const l = [...puntos.map(p => p[i]), ...(i ? extra : [])].map(Math.log10), min = l.reduce((a, b) => Math.min(a, b)), max = l.reduce((a, b) => Math.max(a, b));
     const a = Math.floor(min + 1e-9), b = Math.max(a + 1, Math.ceil(max - 1e-9));
     return { a, b, paso: Math.ceil((b - a) / 5) };
   };
@@ -771,6 +775,8 @@ function logLog(puntos, titulo) {
   for (let i = ex.a; i <= ex.b; i += ex.paso) s += texto(X(10 ** i), 136, potencia(i)) + `<path d="M${X(10 ** i)} ${y1}V${y0}"/>`;
   for (let i = ey.a; i <= ey.b; i += ey.paso) s += texto(x0 - 5, Y(10 ** i) + 4, potencia(i), 'end') + `<path d="M${x0} ${Y(10 ** i)}H${x1}"/>`;
   for (const p of puntos) s += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="2.5"><title>${titulo(p)}</title></circle>`;
+  const xs = puntos.map(p => p[0]), xa = xs.reduce((a, b) => Math.min(a, b)), xb = xs.reduce((a, b) => Math.max(a, b));
+  for (const [f, clase] of lineas) s += `<line class="${clase}" x1="${X(xa)}" y1="${Y(f(xa))}" x2="${X(xb)}" y2="${Y(f(xb))}"/>`;
   return s;
 }
 function barras(cuentas, N, rotulos, titulo, conCero) {   // conCero: la primera barra son los valores exactamente 0
@@ -794,10 +800,10 @@ function distribucion() {
     for (const x of v) c[x > 0 ? Math.min(10, Math.max(1, Math.ceil(x * 10 - 1e-9))) : 0]++;
     s = barras(c, N, [[.5, '=0'], [1, ''], [6, '0,5'], [11, '1']], (i, n) => `${i ? num((i - 1) / 10, 1) + ' a ' + num(i / 10, 1) : 'Exactamente 0'}: ${num(n)} nodos`, true);
     nota = 'Porcentaje de nodos en cada intervalo de 0,1. La barra gris son los que valen exactamente 0.';
-  } else if (clave === 'distancia' || clave === 'exceso') {
+  } else if (clave === 'distancia' || clave === 'exceso' || clave === 'knn') {
     const c = new Array(20).fill(0);
     for (const x of v) c[Math.min(19, Math.floor(20 * x / max))]++;
-    s = barras(c, N, [[0, '0'], [10, num(max / 2, max < 10 ? 1 : 0)], [19.4, num(max, max < 10 ? 1 : 0)]], (i, n) => `${num(max * i / 20, 2)} a ${num(max * (i + 1) / 20, 2)}: ${num(n)} conexiones`);
+    s = barras(c, N, [[0, '0'], [10, num(max / 2, max < 10 ? 1 : 0)], [19.4, num(max, max < 10 ? 1 : 0)]], (i, n) => `${num(max * i / 20, 2)} a ${num(max * (i + 1) / 20, 2)}: ${num(n)} ${que}`);
     nota = `Porcentaje de ${que} en 20 intervalos iguales.`;
   } else if (/intermediacion|ponderada|ha|tiempo/.test(clave)) {   // Muchos órdenes de magnitud: 5 intervalos por década
     const c = new Map();
@@ -811,21 +817,40 @@ function distribucion() {
     s = logLog([...c].sort((a, b) => a[0] - b[0]).map(([x, n]) => [x, n / N, n]), ([x, , n]) => `${num(x)}: ${num(n)} ${que}`);
     nota = `Fracción de ${que} con cada valor, en escala log-log.` + sinCeros;
   }
-  $('grafico').innerHTML = s + texto(144, 152, nombre);
+  let titulo = `Distribución: ${nombre.toLowerCase()}`, rotulo = nombre;
+  const segundo = { titulo: '', svg: '', nota: '' };
+  if (!deE && clave === 'knn' && pos.length) {     // El gráfico principal es knn(k); la distribución pasa abajo
+    Object.assign(segundo, { titulo, svg: s + texto(144, 152, nombre), nota });
+    const { neutro, ajuste } = red.asortatividad, c = new Map();
+    red.cercanos.forEach((k, i) => { if (k) { const q = c.get(k) || [0, 0]; q[0] += v[i]; q[1]++; c.set(k, q); } });
+    const p = [...c].sort((a, b) => a[0] - b[0]).map(([k, [t, n]]) => [k, t / n, n]);
+    const recta = ajuste && (k => Math.exp(ajuste.c) * k ** ajuste.mu);
+    s = logLog(p, ([k, x, n]) => `k = ${k}: k_nn = ${num(x, 2)} (${num(n)} nodos)`,
+      [[() => neutro, 'neutro'], ...(recta ? [[recta, 'ajuste']] : [])], [neutro, ...(recta ? [recta(p[0][0]), recta(p.at(-1)[0])] : [])]);
+    titulo = 'Asortatividad: k_nn según k'; rotulo = 'Número de vecinos k';
+    nota = (ajuste ? `Pendiente μ = ${num(ajuste.mu, 3)} ± ${num(ajuste.error, 3)} (línea continua). ` : 'No hay suficiente variedad de grados para ajustar una pendiente. ')
+      + `Si sube, los nodos muy conectados se unen entre sí (asortativa); si baja, se unen con los poco conectados (disortativa). Línea punteada: valor neutro ⟨k²⟩/⟨k⟩ = ${num(neutro, 1)}. Se calcula sin dirección, pesos ni autoenlaces; la pendiente se ajusta sobre los puntos del gráfico, ponderados por su número de conexiones.`
+      + (ceros ? ` ${num(ceros)} nodos aislados quedan fuera.` : '');
+  }
+  $('grafico').innerHTML = s + texto(144, 152, rotulo);
   $('grafico').style.setProperty('--serie', deE ? '#33698a' : '#c9501a');
-  $('titulo-grafico').textContent = `Distribución: ${nombre.toLowerCase()}`;
+  $('titulo-grafico').textContent = titulo;
   $('nota-grafico').textContent = nota;
   $('g-nodos').setAttribute('aria-pressed', !deE);
   $('g-enlaces').setAttribute('aria-pressed', deE);
-  $('bloque-ck').hidden = deE || clave !== 'clustering';
-  if (!$('bloque-ck').hidden) {
+  if (!deE && clave === 'clustering' && N) {
+    segundo.titulo = 'Clustering promedio según los vecinos, C(k)';
     const c = new Map();
     red.cercanos.forEach((k, i) => { if (k > 1) { const g = c.get(k) || [0, 0]; g[0] += v[i]; g[1]++; c.set(k, g); } });
     const todos = [...c].sort((a, b) => a[0] - b[0]).map(([k, [t, n]]) => [k, t / n, n]), p = todos.filter(q => q[1] > 0);
-    $('grafico-ck').innerHTML = (p.length ? logLog(p, ([k, x, n]) => `k = ${k}: C = ${num(x, 3)} (${num(n)} nodos)`) : texto(144, 70, 'Sin triángulos')) + texto(144, 152, 'Número de vecinos k');
-    $('nota-ck').textContent = 'Escala log-log, para nodos con 2 vecinos o más. Los k altos suelen tener un solo nodo, así que son ruidosos.'
+    segundo.svg = (p.length ? logLog(p, ([k, x, n]) => `k = ${k}: C = ${num(x, 3)} (${num(n)} nodos)`) : texto(144, 70, 'Sin triángulos')) + texto(144, 152, 'Número de vecinos k');
+    segundo.nota = 'Escala log-log, para nodos con 2 vecinos o más. Los k altos suelen tener un solo nodo, así que son ruidosos.'
       + (p.length < todos.length ? ` ${num(todos.length - p.length)} valores de k tienen C = 0 y no se dibujan.` : '');
   }
+  $('bloque-ck').hidden = !segundo.titulo;
+  $('titulo-ck').textContent = segundo.titulo;
+  $('grafico-ck').innerHTML = segundo.svg;
+  $('nota-ck').textContent = segundo.nota;
 }
 
 function fichaEnlace(l) {
