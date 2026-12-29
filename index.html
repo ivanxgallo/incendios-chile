@@ -50,7 +50,8 @@
   #pasos button:first-child { border-radius: 4px 0 0 4px; }
   #pasos button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
   #pasos [aria-pressed=true], #calcular { background: #a33208; color: #fff; border-color: #a33208; font-weight: 600; }
-  #ver-enlaces { margin-top: 4px; }
+  #ver-enlaces { margin-top: 12px; }
+  input[type=range] { display: block; width: 100%; margin: 12px 0 0; accent-color: #a33208; }
   #ver-enlaces[aria-pressed=true] { background: #26465a; color: #fff; border-color: #26465a; }
   #atajos { display: flex; gap: 4px; margin: 4px 0 6px; }
   #atajos button { flex: 1; margin: 0; padding: 5px 0; font-size: 13px; }
@@ -62,7 +63,7 @@
   #globales td { padding: 3px 0; }
   #globales td + td { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
   #grafico { display: block; width: 100%; margin-top: 4px; font-size: 10px; fill: #566065; }
-  #grafico path { stroke: #e3e7e8; } #grafico circle { fill: #c9501a; }
+  #grafico path { stroke: #e3e7e8; } #grafico circle, #grafico rect { fill: #c9501a; }
   #leyenda, #leyenda-red { flex-wrap: wrap; }
   @media (max-width: 700px) {
     body { flex-direction: column; }
@@ -160,16 +161,26 @@
       <p class="nota" id="red-dataset"></p>
       <label>Tamaño de los nodos según <select id="metrica"></select></label>
       <div id="leyenda-red"></div>
+      <div class="par">
+        <label>Crecimiento
+          <select id="escala">
+            <option value="1">Lineal</option>
+            <option value="0.5">Suave (raíz)</option>
+            <option value="2">Marcado (cuadrado)</option>
+          </select></label>
+        <label>Tamaño máximo <input id="r-max" type="range" min="8" max="40" value="20"></label>
+      </div>
       <button id="ver-enlaces" type="button" aria-pressed="true">Ocultar conexiones</button>
       <p class="nota" id="nota-enlaces" style="margin-top:4px"></p>
-      <label for="top">Mostrar solo el % de nodos con mayor valor</label>
+      <label for="top">Filtrar nodos por percentil: mostrar el % superior</label>
       <div id="atajos"></div>
       <input id="top" type="number" min="0.1" max="100" step="any" value="100">
       <p class="nota" id="nota-top" style="margin-top:4px" aria-live="polite"></p>
+      <p class="rotulo" id="titulo-grafico"></p>
+      <svg id="grafico" viewBox="0 0 262 156" role="img" aria-labelledby="titulo-grafico"></svg>
+      <p class="nota" id="nota-grafico"></p>
       <p class="rotulo">Métricas globales (red completa)</p>
       <table id="globales"></table>
-      <p class="rotulo">Distribución de grado P(k)</p>
-      <svg id="grafico" viewBox="0 0 262 156" role="img" aria-label="Distribución de grado en escala logarítmica"></svg>
       <div class="par"><button id="csv-nodos" type="button">Nodos CSV</button><button id="csv-enlaces" type="button">Enlaces CSV</button></div>
     </div>
   </div>
@@ -234,7 +245,7 @@ const Puntos = L.Layer.extend({
     if (this.fondo && this.puntos.length) this.fondo(x, e => [e.x * esc - o.x + g, e.y * esc - o.y + g]);
     for (const e of this.puntos) {
       const px = e.x * esc - o.x + g, py = e.y * esc - o.y + g;
-      if (px < -20 || py < -20 || px > an + 20 || py > al + 20) continue;
+      if (px < -45 || py < -45 || px > an + 45 || py > al + 45) continue;
       const s = this.sello(e.color, e.r);
       x.drawImage(s, px - e.r - 1, py - e.r - 1, s.width / dpr, s.height / dpr);
     }
@@ -561,6 +572,7 @@ function calcular() {
       red.ordenados = red.enlaces.filter(l => l[0] !== l[1]).sort((a, b) => b[2] - a[2]);
       $('estado').textContent = 'Calculando intermediación…';
       mostrarRed();
+      $('resultado').scrollIntoView({ block: 'start' });
     } else if (data.tipo === 'avance') {
       $('estado').textContent = `Calculando intermediación: ${Math.floor(100 * data.p)} %. Lo demás ya está listo.`;
     } else {
@@ -600,8 +612,11 @@ function mostrarRed() {
 function pintarNodos() {
   if (!red) return;
   const clave = $('metrica').value, v = red.nodo[clave], max = v.reduce((a, b) => Math.max(a, b), 0);
-  const tam = x => Math.round(2 * (2 + 15 * Math.sqrt(max ? x / max : 0))) / 2;
-  const tono = x => TONOS[Math.min(4, Math.floor(5 * Math.sqrt(max ? x / max : 0)))];
+  // Normalización: 0 da el radio mínimo y el máximo de la métrica da siempre el radio máximo
+  const rMin = 2, rMax = +$('r-max').value, exp = +$('escala').value;
+  const s = x => max ? (x / max) ** exp : 0;
+  const tam = x => Math.round(2 * (rMin + (rMax - rMin) * s(x))) / 2;
+  const tono = x => TONOS[Math.min(4, Math.floor(5 * s(x)))];
   for (const n of red.nodos) { n.valor = v[n.i]; n.r = tam(n.valor); n.color = tono(n.valor); }
   // Filtro por porcentaje superior. Los empates con el valor de corte se muestran todos.
   const pct = Number($('top').value), valido = pct > 0 && pct <= 100;
@@ -622,7 +637,7 @@ function pintarNodos() {
     : enlaces.length > MAX_DIBUJO ? `Se dibujan las ${num(MAX_DIBUJO)} más repetidas de ${num(enlaces.length)}.`
     : `${num(enlaces.length)} ${enlaces.length === 1 ? 'conexión' : 'conexiones'} entre los nodos visibles.`;
   for (const b of $('atajos').children) b.setAttribute('aria-pressed', +b.dataset.p === pct);
-  $('leyenda-red').innerHTML = [0, max / 4, max].map(x => `<span><i style="width:${2 * tam(x)}px;height:${2 * tam(x)}px;`
+  $('leyenda-red').innerHTML = [0, max / 2, max].map(x => `<span><i style="width:${2 * tam(x)}px;height:${2 * tam(x)}px;`
     + `background:${tono(x)}99;border-color:${tono(x)}"></i>${num(x, METRICAS[clave][1])}</span>`).join('');
 }
 function revisarVigencia() {
@@ -630,17 +645,53 @@ function revisarVigencia() {
   $('dataset').textContent = visibles.length ? `${num(visibles.length)} incendios: ${describir()}` : 'Sin incendios. Revisa los filtros en «Datos».';
 }
 
-// Distribución de grado en escala log-log
+// Distribución de la métrica elegida, siempre sobre la red completa
+const potencia = n => '10' + String(n).replace(/./g, c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c] || '⁻');
+function datosGrafico(clave) {
+  const v = red.nodo[clave], N = v.length, pos = v.filter(x => x > 0);
+  if (clave === 'clustering') {            // Entre 0 y 1: histograma con 10 intervalos iguales
+    const c = new Array(10).fill(0);
+    for (const x of v) c[Math.min(9, Math.floor(x * 10 + 1e-9))]++;
+    return { tipo: 'barras', puntos: c.map((n, i) => [i / 10, n / N, n]), ceros: N - pos.length };
+  }
+  if (clave === 'intermediacion' || clave === 'ha') {   // Continuas: densidad con 5 intervalos por década
+    const c = new Map();
+    for (const x of pos) { const i = Math.floor(5 * Math.log10(x) + 1e-9); c.set(i, (c.get(i) || 0) + 1); }
+    return { tipo: 'densidad', ceros: N - pos.length, puntos: [...c].sort((a, b) => a[0] - b[0])
+      .map(([i, n]) => [10 ** ((i + .5) / 5), n / N / (10 ** ((i + 1) / 5) - 10 ** (i / 5)), n]) };
+  }
+  const c = new Map();                     // Enteras: fracción de nodos con cada valor
+  for (const x of pos) c.set(x, (c.get(x) || 0) + 1);
+  return { tipo: 'discreta', puntos: [...c].sort((a, b) => a[0] - b[0]).map(([x, n]) => [x, n / N, n]), ceros: N - pos.length };
+}
 function distribucion() {
-  const d = red.distribucion.filter(p => p[0] > 0), N = red.nodos.length;
-  const xm = Math.max(1, Math.ceil(Math.log10(d.length ? d[d.length - 1][0] : 1)));
-  const ym = Math.max(1, Math.ceil(Math.log10(N)));
-  const X = k => 38 + 212 * Math.log10(k) / xm, Y = p => 8 - 112 * Math.log10(p) / ym;
+  const clave = $('metrica').value, [nombre, dec] = METRICAS[clave], { tipo, puntos, ceros } = datosGrafico(clave);
+  const N = red.nodos.length, x0 = 38, x1 = 250, y0 = 120, y1 = 8;
+  const texto = (x, y, t, ancla = 'middle') => `<text x="${x}" y="${y}" text-anchor="${ancla}">${t}</text>`;
   let s = '';
-  for (let i = 0; i <= xm; i++) s += `<text x="${X(10 ** i)}" y="136" text-anchor="middle">${num(10 ** i)}</text><path d="M${X(10 ** i)} 8V120"/>`;
-  for (let i = 0; i <= ym; i++) s += `<text x="33" y="${Y(10 ** -i) + 4}" text-anchor="end">${num(10 ** -i, 6)}</text><path d="M38 ${Y(10 ** -i)}H250"/>`;
-  for (const [k, n] of d) s += `<circle cx="${X(k)}" cy="${Y(n / N)}" r="2.5"><title>k = ${k}: ${num(n)} nodos</title></circle>`;
-  $('grafico').innerHTML = s + '<text x="144" y="152" text-anchor="middle">Grado k</text>';
+  if (tipo === 'barras') {
+    const max = puntos.reduce((m, p) => Math.max(m, p[1]), 0), alto = f => (y0 - y1) * f / max;
+    for (const f of [0, .5, 1]) s += texto(x0 - 5, y0 - alto(f * max) + 4, num(100 * f * max, 0) + '%', 'end') + `<path d="M${x0} ${y0 - alto(f * max)}H${x1}"/>`;
+    for (const x of [0, .5, 1]) s += texto(x0 + (x1 - x0) * x, 136, num(x, 1));
+    for (const [x, f, n] of puntos) s += `<rect x="${x0 + (x1 - x0) * x + 1}" y="${y0 - alto(f)}" width="${(x1 - x0) / 10 - 2}" height="${alto(f)}"><title>${num(x, 1)} a ${num(x + .1, 1)}: ${num(n)} nodos</title></rect>`;
+  } else if (puntos.length) {
+    const eje = i => {
+      const l = puntos.map(p => Math.log10(p[i])), a = Math.floor(Math.min(...l) + 1e-9), b = Math.max(a + 1, Math.ceil(Math.max(...l) - 1e-9));
+      return { a, b, paso: Math.ceil((b - a) / 5) };
+    };
+    const ex = eje(0), ey = eje(1);
+    const X = v => x0 + (x1 - x0) * (Math.log10(v) - ex.a) / (ex.b - ex.a), Y = v => y0 - (y0 - y1) * (Math.log10(v) - ey.a) / (ey.b - ey.a);
+    for (let i = ex.a; i <= ex.b; i += ex.paso) s += texto(X(10 ** i), 136, potencia(i)) + `<path d="M${X(10 ** i)} ${y1}V${y0}"/>`;
+    for (let i = ey.a; i <= ey.b; i += ey.paso) s += texto(x0 - 5, Y(10 ** i) + 4, potencia(i), 'end') + `<path d="M${x0} ${Y(10 ** i)}H${x1}"/>`;
+    for (const [x, y, n] of puntos) s += `<circle cx="${X(x)}" cy="${Y(y)}" r="2.5"><title>${tipo === 'densidad' ? '≈ ' : ''}${num(x, dec + 1)}: ${num(n)} nodos</title></circle>`;
+  } else s = texto(144, 70, 'Todos los nodos valen 0');
+  $('grafico').innerHTML = s + texto(144, 152, nombre);
+  $('titulo-grafico').textContent = 'Distribución: ' + nombre.toLowerCase();
+  $('nota-grafico').textContent = {
+    barras: 'Porcentaje de nodos en cada intervalo de 0,1.',
+    densidad: 'Densidad de probabilidad en escala log-log, con intervalos logarítmicos.',
+    discreta: 'Fracción de nodos con cada valor, en escala log-log.'
+  }[tipo] + (ceros ? ` ${num(100 * ceros / N, 1)} % de los nodos vale 0${tipo === 'barras' ? '' : ' y no cabe en esta escala'}.` : '');
 }
 
 function fichaNodo(n) {
@@ -688,7 +739,8 @@ $('ir-red').onclick = () => cambiarVista('red');
 $('tipo').onchange = ajustarCampos;
 $('calcular').onclick = calcular;
 $('metrica').replaceChildren(...Object.entries(METRICAS).map(([k, m]) => new Option(m[0], k)));
-$('metrica').onchange = pintarNodos;
+$('metrica').onchange = () => { pintarNodos(); distribucion(); };
+$('escala').onchange = $('r-max').oninput = pintarNodos;
 $('ver-enlaces').onclick = () => {
   verEnlaces = !verEnlaces;
   $('ver-enlaces').setAttribute('aria-pressed', verEnlaces);
