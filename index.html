@@ -50,9 +50,9 @@
   #pasos button:first-child { border-radius: 4px 0 0 4px; }
   #pasos button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
   #pasos [aria-pressed=true], #calcular { background: #a33208; color: #fff; border-color: #a33208; font-weight: 600; }
-  #ver-enlaces { margin-top: 12px; }
+  #ver-enlaces, #ver-nodos { margin-top: 12px; }
   input[type=range] { display: block; width: 100%; margin: 12px 0 0; accent-color: #a33208; }
-  #ver-enlaces[aria-pressed=true] { background: #26465a; color: #fff; border-color: #26465a; }
+  #ver-enlaces[aria-pressed=true], #ver-nodos[aria-pressed=true] { background: #26465a; color: #fff; border-color: #26465a; }
   h2 { margin: 22px 0 0; padding-top: 14px; border-top: 1px solid #d5dadc; font-size: 16px; }
   .seccion { margin: 0; border: 0; }
   .seccion > summary { padding: 0; list-style: none; pointer-events: none; }
@@ -217,6 +217,8 @@
     <div id="resultado" hidden>
       <p class="nota" id="red-dataset"></p>
       <details class="seccion" id="sec-nodos" open><summary><h2>Nodos</h2></summary>
+      <button id="ver-nodos" type="button" aria-pressed="true">Ocultar nodos</button>
+      <p class="nota" id="nota-ver-nodos" style="margin-top:4px" hidden>El filtro por percentil de nodos sigue decidiendo qué conexiones se ven.</p>
       <label>Tamaño de los nodos según <select id="metrica"></select></label>
       <p class="nota" id="nota-metrica" style="margin-top:4px" hidden>Los caminos pasan por las conexiones más repetidas: cada una mide 1/peso.</p>
       <div id="leyenda-red"></div>
@@ -375,7 +377,7 @@ const Puntos = L.Layer.extend({
     x.scale(dpr, dpr);
     const esc = 2 ** mapa.getZoom(), o = mapa.getPixelBounds().min;
     if (this.fondo && this.puntos.length) this.fondo(x, e => [e.x * esc - o.x + g, e.y * esc - o.y + g]);
-    for (const e of this.puntos) {
+    if (!this.sinPuntos) for (const e of this.puntos) {
       const px = e.x * esc - o.x + g, py = e.y * esc - o.y + g;
       if (px < -45 || py < -45 || px > an + 45 || py > al + 45) continue;
       const s = this.sello(e.color, e.r);
@@ -384,6 +386,7 @@ const Puntos = L.Layer.extend({
   },
   // Punto que está más arriba bajo el cursor
   en(p) {
+    if (this.sinPuntos) return;
     const esc = 2 ** mapa.getZoom(), o = mapa.getPixelBounds().min;
     for (let i = this.puntos.length - 1; i >= 0; i--) {
       const e = this.puntos[i], dx = e.x * esc - o.x - p.x, dy = e.y * esc - o.y - p.y;
@@ -861,7 +864,7 @@ function pintarEnlaces() {
   const op = red.op, cortada = clave === 'distancia' && op.km != null || clave === 'tiempo' && op.horas != null;
   $('nota-metrica-e').textContent = nota + (cortada ? ' Ojo: la regla de enlace ya limita esta variable, así que su máximo no es un resultado.' : '')
     + (!red.enlace.exceso ? ' El exceso sobre el azar solo se calcula con enlaces secuenciales.' : '');
-  $('nota-enlaces').textContent = !verEnlaces ? 'Toca un nodo para ver solo las suyas.'
+  $('nota-enlaces').textContent = !verEnlaces ? grafo.sinPuntos ? 'Nodos y conexiones están ocultos: el mapa queda vacío.' : 'Toca un nodo para ver solo las suyas.'
     : !valido ? 'Escribe un porcentaje mayor que 0 y hasta 100.'
     : `Se dibujan ${num(lista.length)} de las ${num(entre)} conexiones entre nodos visibles.`
       + (corte ? ` Corte: ${num(corte.valor, dec + 1)}${corte.empates ? ', con empates incluidos' : ''}.` : '') + ` Peso máximo: ${num(pesoMax)}.`
@@ -1033,8 +1036,18 @@ $('calcular').onclick = calcular;
 $('metrica').replaceChildren(...Object.entries(METRICAS).map(([k, m]) => new Option(m[0], k)));
 $('metrica').onchange = () => { graficoDe = 'nodos'; pintarNodos(); distribucion(); };
 $('escala').onchange = $('r-max').oninput = pintarNodos;
+$('ver-nodos').onclick = () => {
+  const ver = grafo.sinPuntos;                 // Si estaban ocultos, ahora se ven
+  grafo.sinPuntos = !ver;
+  $('ver-nodos').setAttribute('aria-pressed', ver);
+  $('ver-nodos').textContent = ver ? 'Ocultar nodos' : 'Mostrar nodos';
+  $('nota-ver-nodos').hidden = ver;
+  if (!ver && elegido !== null) { elegido = null; cerrarFicha(); }
+  pintarNodos();
+};
 $('ver-enlaces').onclick = () => {
   verEnlaces = !verEnlaces;
+  if (!verEnlaces && enlaceElegido) { enlaceElegido = null; cerrarFicha(); }
   $('ver-enlaces').setAttribute('aria-pressed', verEnlaces);
   $('ver-enlaces').textContent = verEnlaces ? 'Ocultar conexiones' : 'Mostrar conexiones';
   pintarNodos();
