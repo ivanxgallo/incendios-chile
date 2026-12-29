@@ -240,6 +240,15 @@
       <div id="campos-enlaces">
         <label>Grosor y color según <select id="metrica-e"></select></label>
         <div id="leyenda-e"></div>
+        <div class="par">
+          <label>Crecimiento
+            <select id="escala-e">
+              <option value="1">Lineal</option>
+              <option value="0.5">Suave (raíz)</option>
+              <option value="2">Marcado (cuadrado)</option>
+            </select></label>
+          <label>Grosor máximo <input id="g-max" type="range" min="0.5" max="15" step="0.5" value="5"></label>
+        </div>
         <p class="nota" id="nota-metrica-e"></p>
         <label for="top-e">Filtrar conexiones por percentil: mostrar el %
           <select id="extremo" aria-label="Extremo"><option value="1">con mayor valor</option><option value="-1">con menor valor</option></select></label>
@@ -837,8 +846,10 @@ function pintarEnlaces() {
   // porque unos pocos valores enormes harían que casi todas las conexiones se vieran iguales
   const inversa = AL_REVES.includes(clave), propios = red.enlaces.filter(l => l[0] !== l[1]).map(l => v[l.i]).sort((a, b) => a - b);
   const mediana = propios.length ? propios[propios.length >> 1] : 0;
-  const s = inversa ? x => mediana ? (mediana / (mediana + x)) ** 2 : +(x === 0) : x => max ? x / max : 0;
-  const tono = x => TONOS_E[Math.min(4, Math.floor(5 * s(x)))], grosor = x => .7 + 4.3 * s(x);
+  const base = inversa ? x => mediana ? (mediana / (mediana + x)) ** 2 : +(x === 0) : x => max ? x / max : 0;
+  const exp = +$('escala-e').value, gMax = +$('g-max').value, gMin = Math.min(.7, gMax);
+  const s = x => base(x) ** exp;
+  const tono = x => TONOS_E[Math.min(4, Math.floor(5 * s(x)))], grosor = x => gMin + (gMax - gMin) * s(x);
   for (const l of red.enlaces) { const x = v[l.i]; l.color = tono(x); l.grosor = grosor(x); l.alfa = .3 + .6 * s(x); }
   // Las más marcadas quedan encima
   grafo.enlaces = inversa ? lista.reverse() : lista;
@@ -1029,7 +1040,7 @@ $('ver-enlaces').onclick = () => {
   pintarNodos();
 };
 $('top').oninput = pintarNodos;
-for (const id of ['top-e', 'peso-min', 'solo-sig', 'extremo']) $(id).oninput = pintarEnlaces;
+for (const id of ['top-e', 'peso-min', 'solo-sig', 'extremo', 'escala-e', 'g-max']) $(id).oninput = pintarEnlaces;
 for (const [caja, campo, f] of [['atajos', 'top', pintarNodos], ['atajos-e', 'top-e', pintarEnlaces]])
   $(caja).replaceChildren(...[1, 5, 10, 20, 50, 100].map(p => {
     const b = document.createElement('button');
