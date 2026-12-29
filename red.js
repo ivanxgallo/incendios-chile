@@ -3,7 +3,8 @@
 
    Nodos:   celdas de una grilla con al menos un incendio.
    Enlaces: pares de incendios que cumplen la regla elegida, del más antiguo al más reciente.
-   Peso:    cuántas veces se repite el enlace entre las mismas dos celdas. */
+   Peso:    cuántas veces se repite el enlace entre las mismas dos celdas.
+   Distancia y tiempo de un enlace: promedio sobre los pares de incendios que lo forman. */
 
 const KM = 111.195;              // km por grado de latitud
 const RAD = Math.PI / 180;
@@ -35,16 +36,28 @@ function construir(ev, op) {
   });
 
   // --- Enlaces
-  const N = nodos.length, pesos = new Map();
+  const N = nodos.length, indiceE = new Map(), enlaces = [], distancias = [], tiempos = [];
+  // Salidas y entradas de cada celda contando también los pares dentro de la misma celda:
+  // son la base para calcular cuántas repeticiones daría el azar
+  const sale = new Float64Array(N), entra = new Float64Array(N);
   let pares = 0;
-  const unir = (i, j) => {
+  const unir = (i, j, d) => {
     if (++pares > MAX_PARES) throw new Error('demasiados');
     let a = celda[i], b = celda[j];
+    sale[a]++; entra[b]++;
     if (a === b && !op.auto) return;
     if (!op.dirigida && a > b) [a, b] = [b, a];
-    const k = a * N + b, p = pesos.get(k);
-    if (!p && pesos.size >= MAX_ENLACES) throw new Error('demasiados');
-    pesos.set(k, (p || 0) + 1);
+    const k = a * N + b;
+    let e = indiceE.get(k);
+    if (e === undefined) {
+      e = enlaces.length;
+      if (e >= MAX_ENLACES) throw new Error('demasiados');
+      indiceE.set(k, e);
+      enlaces.push([a, b, 0]); distancias.push(0); tiempos.push(0);
+    }
+    enlaces[e][2]++;
+    distancias[e] += d ?? distancia(ev[i], ev[j]);
+    tiempos[e] += ev[j].t - ev[i].t;
   };
   const horas = op.horas ?? Infinity, km = op.km ?? Infinity;
   if (op.tipo === 'secuencial') {
@@ -57,7 +70,10 @@ function construir(ev, op) {
     ev.forEach((e, j) => {
       const f = Math.floor(e.lat / g), c = Math.floor(e.lon / gx);
       for (let df = -1; df <= 1; df++) for (let dc = -1; dc <= 1; dc++)
-        for (const i of cajas.get((f + df) + '_' + (c + dc)) || []) if (distancia(ev[i], e) <= km) unir(i, j);
+        for (const i of cajas.get((f + df) + '_' + (c + dc)) || []) {
+          const d = distancia(ev[i], e);
+          if (d <= km) unir(i, j, d);
+        }
       const k = f + '_' + c;
       cajas.has(k) ? cajas.get(k).push(j) : cajas.set(k, [j]);
     });
@@ -67,21 +83,64 @@ function construir(ev, op) {
     for (let i = 0; i < ev.length; i++)
       for (let j = i + 1; j < ev.length && ev[j].t - ev[i].t <= horas; j++) {
         if (++revisados > 1e9) throw new Error('demasiados');
-        if (limite === Infinity || distancia(ev[i], ev[j]) <= limite) unir(i, j);
+        const d = distancia(ev[i], ev[j]);
+        if (d <= limite) unir(i, j, d);
       }
   }
-  const enlaces = [...pesos].map(([k, p]) => [Math.floor(k / N), k % N, p]);
-  return { nodos, enlaces };
+  const enlace = {
+    peso: enlaces.map(l => l[2]),
+    distancia: distancias.map((d, e) => d / enlaces[e][2]),
+    tiempo: tiempos.map((t, e) => t / enlaces[e][2])
+  };
+  let significativos = null;
+  if (op.tipo === 'secuencial' && pares) {
+    const x = exceso(enlaces, sale, entra, pares, N, op);
+    enlace.esperado = x.esperado; enlace.exceso = x.exceso; significativos = x.significativos;
+  }
+  return { nodos, enlaces, enlace, significativos };
 }
 
-// Listas de vecinos compactas, sin autoenlaces
+/* ¿El enlace se repite más que al azar? Solo para la regla secuencial.
+   Si los incendios se barajaran, el paso de A a B ocurriría en promedio
+   salidas(A) * entradas(B) / total veces, con distribución aproximadamente de Poisson.
+   exceso = -log10 P(repetirse tantas veces o más). El umbral corrige por comparaciones
+   múltiples (Benjamini-Hochberg, 5 %) contando todos los pares posibles de celdas. */
+function log10Cola(w, l) {       // log10 P(X >= w), X ~ Poisson(l)
+  if (w <= l) {                  // Cola grande: conviene 1 - P(X < w)
+    let t = Math.exp(-l), s = 0;
+    for (let k = 0; k < w; k++) { s += t; t *= l / (k + 1); }
+    if (s < .999) return Math.log10(1 - s);
+  }
+  let logT = w * Math.log(l) - l, r = 1, s = 1;
+  for (let k = 2; k <= w; k++) logT -= Math.log(k);
+  for (let k = w + 1; r > 1e-17 * s; k++) { r *= l / k; s += r; }
+  return Math.min(0, (logT + Math.log(s)) / Math.LN10);
+}
+function exceso(enlaces, sale, entra, total, N, op) {
+  const esperado = enlaces.map(([a, b]) => op.dirigida || a === b ? sale[a] * entra[b] / total
+    : (sale[a] * entra[b] + sale[b] * entra[a]) / total);
+  const valor = enlaces.map((l, e) => Math.abs(log10Cola(l[2], esperado[e])));
+  const posibles = op.dirigida ? N * (N - 1) + (op.auto ? N : 0) : N * (N - 1) / 2 + (op.auto ? N : 0);
+  const orden = valor.map((x, e) => e).sort((i, j) => valor[j] - valor[i]);
+  let n = 0;
+  orden.forEach((e, i) => { if (-valor[e] <= Math.log10(.05 * (i + 1) / posibles)) n = i + 1; });
+  const significativos = new Array(enlaces.length).fill(false);
+  for (let i = 0; i < n; i++) significativos[orden[i]] = true;
+  return { esperado, exceso: valor, significativos };
+}
+
+// Listas de vecinos compactas, sin autoenlaces. id guarda a qué enlace corresponde cada vecino
 function vecinos(N, enlaces, ambos) {
   const ini = new Int32Array(N + 1);
   for (const [a, b] of enlaces) if (a !== b) { ini[a + 1]++; if (ambos) ini[b + 1]++; }
   for (let i = 0; i < N; i++) ini[i + 1] += ini[i];
-  const pos = ini.slice(), v = new Int32Array(ini[N]);
-  for (const [a, b] of enlaces) if (a !== b) { v[pos[a]++] = b; if (ambos) v[pos[b]++] = a; }
-  return { ini, v };
+  const pos = ini.slice(), v = new Int32Array(ini[N]), id = new Int32Array(ini[N]);
+  enlaces.forEach(([a, b], e) => {
+    if (a === b) return;
+    id[pos[a]] = e; v[pos[a]++] = b;
+    if (ambos) { id[pos[b]] = e; v[pos[b]++] = a; }
+  });
+  return { ini, v, id };
 }
 
 function metricas({ nodos, enlaces }, dirigida) {
@@ -100,6 +159,7 @@ function metricas({ nodos, enlaces }, dirigida) {
   }
   const { ini, v } = vecinos(N, simples, true), marca = new Int32Array(N).fill(-1);
   let cerrados = 0, posibles = 0;
+  const cercanos = Array.from({ length: N }, (_, i) => ini[i + 1] - ini[i]);
   for (let i = 0; i < N; i++) {
     const k = ini[i + 1] - ini[i];
     if (k < 2) continue;
@@ -128,7 +188,7 @@ function metricas({ nodos, enlaces }, dirigida) {
   for (const n of dist.values()) entropia -= n / N * Math.log2(n / N);
   const E = enlaces.length, propios = E - autoenlaces;
   return {
-    nodo: { grado, entrada, salida, fuerza, clustering },
+    nodo: { grado, entrada, salida, fuerza, clustering }, cercanos,
     global: {
       nodos: N, enlaces: E, autoenlaces,
       densidad: N > 1 ? propios * (dirigida ? 1 : 2) / (N * (N - 1)) : 0,
@@ -141,9 +201,9 @@ function metricas({ nodos, enlaces }, dirigida) {
   };
 }
 
-// Algoritmo de Brandes, sin pesos, normalizado entre 0 y 1
+// Algoritmo de Brandes, sin pesos, normalizado entre 0 y 1. Devuelve la de nodos y la de enlaces
 function intermediacion(N, enlaces, dirigida, avisar) {
-  const { ini, v } = vecinos(N, enlaces, !dirigida), B = new Float64Array(N);
+  const { ini, v, id } = vecinos(N, enlaces, !dirigida), B = new Float64Array(N), BE = new Float64Array(enlaces.length);
   const D = new Int32Array(N), S = new Float64Array(N), dep = new Float64Array(N), cola = new Int32Array(N);
   let reloj = Date.now();
   for (let s = 0; s < N; s++) {
@@ -162,28 +222,22 @@ function intermediacion(N, enlaces, dirigida, avisar) {
       const a = cola[i];
       for (let q = ini[a]; q < ini[a + 1]; q++) {
         const b = v[q];
-        if (D[b] === D[a] + 1) dep[a] += S[a] / S[b] * (1 + dep[b]);
+        if (D[b] === D[a] + 1) { const c = S[a] / S[b] * (1 + dep[b]); dep[a] += c; BE[id[q]] += c; }
       }
       if (a !== s) B[a] += dep[a];
     }
     if (avisar && Date.now() - reloj > 200) { reloj = Date.now(); avisar((s + 1) / N); }
   }
-  const norma = N > 2 ? 1 / ((N - 1) * (N - 2)) : 0;
-  return Array.from(B, x => x * norma);
+  const norma = N > 2 ? 1 / ((N - 1) * (N - 2)) : 0, normaE = N > 1 ? 1 / (N * (N - 1)) : 0;
+  return { nodo: Array.from(B, x => x * norma), enlace: Array.from(BE, x => x * normaE) };
 }
 
 /* Intermediación ponderada: igual que la anterior, pero el largo de cada enlace es 1/peso.
    Un enlace usado 10 veces es 10 veces más corto que uno usado una vez, así que los caminos
    mínimos pasan por las conexiones más repetidas. Brandes con Dijkstra. */
 function intermediacionPonderada(N, enlaces, dirigida, avisar) {
-  const ambos = !dirigida, ini = new Int32Array(N + 1);
-  for (const [a, b] of enlaces) if (a !== b) { ini[a + 1]++; if (ambos) ini[b + 1]++; }
-  for (let i = 0; i < N; i++) ini[i + 1] += ini[i];
-  const pos = ini.slice(), v = new Int32Array(ini[N]), largo = new Float64Array(ini[N]);
-  for (const [a, b, p] of enlaces) if (a !== b) {
-    v[pos[a]] = b; largo[pos[a]++] = 1 / p;
-    if (ambos) { v[pos[b]] = a; largo[pos[b]++] = 1 / p; }
-  }
+  const { ini, v, id } = vecinos(N, enlaces, !dirigida), largo = Float64Array.from(id, e => 1 / enlaces[e][2]);
+  const BE = new Float64Array(enlaces.length);
   const B = new Float64Array(N), D = new Float64Array(N), S = new Float64Array(N), dep = new Float64Array(N);
   const orden = new Int32Array(N), monton = new Int32Array(N), lugar = new Int32Array(N);
   const EPS = 1e-10;             // 1/3 + 1/3 + 1/3 debe empatar con 1
@@ -227,14 +281,14 @@ function intermediacionPonderada(N, enlaces, dirigida, avisar) {
       const a = orden[i];
       for (let q = ini[a]; q < ini[a + 1]; q++) {
         const b = v[q];
-        if (Math.abs(D[a] + largo[q] - D[b]) <= EPS) dep[a] += S[a] / S[b] * (1 + dep[b]);
+        if (Math.abs(D[a] + largo[q] - D[b]) <= EPS) { const c = S[a] / S[b] * (1 + dep[b]); dep[a] += c; BE[id[q]] += c; }
       }
       if (a !== s) B[a] += dep[a];
     }
     if (avisar && Date.now() - reloj > 200) { reloj = Date.now(); avisar((s + 1) / N); }
   }
-  const norma = N > 2 ? 1 / ((N - 1) * (N - 2)) : 0;
-  return Array.from(B, x => x * norma);
+  const norma = N > 2 ? 1 / ((N - 1) * (N - 2)) : 0, normaE = N > 1 ? 1 / (N * (N - 1)) : 0;
+  return { nodo: Array.from(B, x => x * norma), enlace: Array.from(BE, x => x * normaE) };
 }
 
 if (typeof module !== 'undefined') module.exports = { construir, metricas, intermediacion, intermediacionPonderada };
@@ -244,7 +298,7 @@ else onmessage = ({ data: { eventos, op } }) => {
     postMessage({ tipo: 'red', ...red, ...metricas(red, op.dirigida) });
     for (const [clave, f] of [['intermediacion', intermediacion], ['ponderada', intermediacionPonderada]]) {
       const valores = f(red.nodos.length, red.enlaces, op.dirigida, p => postMessage({ tipo: 'avance', clave, p }));
-      postMessage({ tipo: 'valores', clave, valores });
+      postMessage({ tipo: 'valores', clave, valores: valores.nodo, enlace: valores.enlace });
     }
   } catch (e) {
     postMessage({ tipo: 'error', demasiados: e.message === 'demasiados', texto: e.message });
