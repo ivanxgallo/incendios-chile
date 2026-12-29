@@ -34,9 +34,31 @@
   #aviso:not(:empty) { margin-bottom: 14px; }
   #resumen { margin: 18px 0; padding: 12px 0; border: solid #d5dadc; border-width: 1px 0; }
   #resumen strong { font-size: 22px; font-variant-numeric: tabular-nums; }
-  #leyenda { display: flex; align-items: center; gap: 10px; margin: 6px 0 16px; font-size: 13px; }
-  #leyenda span { display: flex; align-items: center; gap: 4px; }
-  #leyenda i { display: block; border-radius: 50%; background: #8b969b99; border: 1px solid #566065; }
+  #leyenda, #leyenda-red { display: flex; align-items: center; gap: 10px; margin: 6px 0 16px; font-size: 13px; }
+  #leyenda span, #leyenda-red span { display: flex; align-items: center; gap: 4px; }
+  #leyenda i, #leyenda-red i { display: block; border-radius: 50%; background: #8b969b99; border: 1px solid #566065; }
+  [hidden] { display: none !important; }
+  input[type=number] { width: 100%; padding: 8px; font: inherit; border: 1px solid #98a3a8; border-radius: 4px; }
+  .par { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .par label, .par input, .par select { margin-top: 4px; }
+  .par label { font-weight: 400; }
+  .rotulo { margin-top: 14px; font-weight: 600; font-size: 13px; }
+  .casilla { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; cursor: pointer; }
+  .casilla input { margin: 3px 0 0; accent-color: #a33208; }
+  #pasos { display: flex; margin: 14px 0; }
+  #pasos button { margin: 0; border-color: #566065; }
+  #pasos button:first-child { border-radius: 4px 0 0 4px; }
+  #pasos button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
+  #pasos [aria-pressed=true], #calcular { background: #a33208; color: #fff; border-color: #a33208; font-weight: 600; }
+  #estado:not(:empty), #vieja { margin-top: 10px; }
+  #vieja { padding: 8px 10px; background: #fdf0d5; font-size: 13px; }
+  #resultado { margin-top: 18px; padding-top: 12px; border-top: 1px solid #d5dadc; }
+  #globales { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 13px; }
+  #globales td { padding: 3px 0; }
+  #globales td + td { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #grafico { display: block; width: 100%; margin-top: 4px; font-size: 10px; fill: #566065; }
+  #grafico path { stroke: #e3e7e8; } #grafico circle { fill: #c9501a; }
+  #leyenda, #leyenda-red { flex-wrap: wrap; }
   @media (max-width: 700px) {
     body { flex-direction: column; }
     #panel { width: 100%; max-height: 48%; padding: 12px 16px; border: 0; border-bottom: 1px solid #d5dadc; }
@@ -51,6 +73,11 @@
 <div id="panel">
   <h1>Incendios Chile</h1>
   <p class="nota">Registro histórico de incendios forestales</p>
+  <div id="pasos">
+    <button id="ir-datos" type="button" aria-pressed="true">1. Datos</button>
+    <button id="ir-red" type="button" aria-pressed="false">2. Red</button>
+  </div>
+  <div id="vista-datos">
   <div id="resumen" aria-live="polite">Cargando datos…</div>
   <p class="nota" id="aviso"></p>
   <table id="grupos"></table>
@@ -59,14 +86,27 @@
     <details id="region"></details>
     <details id="causa"></details>
     <details id="mes"></details>
-    <label>Superficie quemada
-      <select id="ha">
-        <option value="0">Cualquiera</option>
-        <option value="1">1 ha o más</option>
-        <option value="10">10 ha o más</option>
-        <option value="100">100 ha o más</option>
-        <option value="1000">1.000 ha o más</option>
-      </select></label>
+    <div>
+      <p class="rotulo">Superficie quemada (ha)</p>
+      <div class="par">
+        <label>Desde <input id="ha" type="number" min="0" step="any" placeholder="0"></label>
+        <label>Hasta <input id="ha-max" type="number" min="0" step="any" placeholder="sin tope"></label>
+      </div>
+    </div>
+    <div>
+      <p class="rotulo">Rango de latitud (°)</p>
+      <div class="par">
+        <label>Sur <input id="lat-min" type="number" min="-90" max="90" step="any" placeholder="ej. -38"></label>
+        <label>Norte <input id="lat-max" type="number" min="-90" max="90" step="any" placeholder="ej. -33"></label>
+      </div>
+    </div>
+    <div>
+      <p class="rotulo">Rango de longitud (°)</p>
+      <div class="par">
+        <label>Oeste <input id="lon-min" type="number" min="-180" max="180" step="any" placeholder="ej. -73"></label>
+        <label>Este <input id="lon-max" type="number" min="-180" max="180" step="any" placeholder="ej. -71"></label>
+      </div>
+    </div>
     <label>Colorear por
       <select id="color">
         <option value="temporada">Temporada</option>
@@ -77,7 +117,53 @@
   </div>
   <p class="nota" style="margin-top:18px">Tamaño del círculo según superficie (escala logarítmica)</p>
   <div id="leyenda"></div>
-  <p class="nota">Fuente: CONAF. Estos datos son históricos: no muestran incendios en curso.
+  </div>
+  <div id="vista-red" hidden>
+    <p class="rotulo">Dataset</p>
+    <p class="nota" id="dataset"></p>
+    <p class="rotulo">Nodos: tamaño de la celda (km)</p>
+    <div class="par">
+      <label>Latitud (N-S) <input id="alto" type="number" min="0.1" step="any" value="10"></label>
+      <label>Longitud (E-O) <input id="ancho" type="number" min="0.1" step="any" value="10"></label>
+    </div>
+    <label>Enlaces
+      <select id="tipo">
+        <option value="secuencial">Secuencial</option>
+        <option value="tiempo">Por tiempo</option>
+        <option value="distancia">Por distancia</option>
+        <option value="ambos">Por tiempo y distancia</option>
+      </select></label>
+    <p class="nota" id="regla" style="margin-top:4px"></p>
+    <div id="campo-tiempo">
+      <p class="rotulo" id="rotulo-tiempo"></p>
+      <div class="par">
+        <input id="tiempo" type="number" min="0" step="any" aria-labelledby="rotulo-tiempo">
+        <select id="unidad" aria-label="Unidad de tiempo"><option value="1">horas</option><option value="24">días</option></select>
+      </div>
+    </div>
+    <label id="campo-distancia">Distancia máxima (km) <input id="distancia" type="number" min="0.01" step="any" value="10"></label>
+    <label>Dirección
+      <select id="dirigida">
+        <option value="1">Dirigida (del más antiguo al más reciente)</option>
+        <option value="0">No dirigida</option>
+      </select></label>
+    <label class="casilla"><input id="auto" type="checkbox"> Incluir autoenlaces (dos incendios en la misma celda)</label>
+    <button id="calcular" type="button">Calcular red</button>
+    <p class="nota" id="estado" aria-live="polite"></p>
+    <p id="vieja" hidden>Cambiaste los datos. Esta red es de la selección anterior: vuelve a calcularla.</p>
+    <div id="resultado" hidden>
+      <p class="nota" id="red-dataset"></p>
+      <label>Tamaño de los nodos según <select id="metrica"></select></label>
+      <div id="leyenda-red"></div>
+      <label class="casilla"><input id="ver-enlaces" type="checkbox" checked><span>Mostrar enlaces<span id="nota-enlaces"></span></span></label>
+      <p class="rotulo">Métricas globales</p>
+      <table id="globales"></table>
+      <p class="rotulo">Distribución de grado P(k)</p>
+      <svg id="grafico" viewBox="0 0 262 156" role="img" aria-label="Distribución de grado en escala logarítmica"></svg>
+      <div class="par"><button id="csv-nodos" type="button">Nodos CSV</button><button id="csv-enlaces" type="button">Enlaces CSV</button></div>
+    </div>
+  </div>
+  <p class="nota" style="margin-top:18px">Fuente: CONAF. Estos datos son históricos: no muestran incendios en curso.
     Si ves un incendio, llama al 130 (CONAF) o al 132 (Bomberos).</p>
 </div>
 <div id="mapa"></div>
@@ -108,6 +194,7 @@ const Puntos = L.Layer.extend({
     m.on('moveend resize', this.dibujar, this);
     this.dibujar();
   },
+  onRemove(m) { m.off('moveend resize', this.dibujar, this); this.lienzo.remove(); this.lienzo = null; },
   mostrar(puntos) { this.puntos = puntos; this.dibujar(); },
   sello(color, r) {
     const dpr = devicePixelRatio || 1, clave = color + r + '/' + dpr;
@@ -125,6 +212,7 @@ const Puntos = L.Layer.extend({
     return this.sellos[clave];
   },
   dibujar() {
+    if (!this.lienzo) return;
     const t = mapa.getSize(), g = this.margen, dpr = devicePixelRatio || 1, c = this.lienzo;
     const an = t.x + 2 * g, al = t.y + 2 * g;
     c.width = an * dpr; c.height = al * dpr;
@@ -133,6 +221,7 @@ const Puntos = L.Layer.extend({
     const x = c.getContext('2d');
     x.scale(dpr, dpr);
     const esc = 2 ** mapa.getZoom(), o = mapa.getPixelBounds().min;
+    if (this.fondo && this.puntos.length) this.fondo(x, e => [e.x * esc - o.x + g, e.y * esc - o.y + g]);
     for (const e of this.puntos) {
       const px = e.x * esc - o.x + g, py = e.y * esc - o.y + g;
       if (px < -20 || py < -20 || px > an + 20 || py > al + 20) continue;
@@ -151,10 +240,13 @@ const Puntos = L.Layer.extend({
 });
 const capa = new Puntos().addTo(mapa);
 mapa.on('click', ev => {
-  const e = capa.en(ev.containerPoint);
-  if (e) L.popup().setLatLng([e.lat, e.lon]).setContent(ficha(e)).openOn(mapa);
+  const enRed = vista === 'red', e = (enRed ? grafo : capa).en(ev.containerPoint);
+  if (enRed) { elegido = e ? e.i : null; grafo.dibujar(); }
+  if (e) L.popup().setLatLng([e.lat, e.lon]).setContent(enRed ? fichaNodo(e) : ficha(e)).openOn(mapa);
 });
-mapa.on('mousemove', ev => { mapa.getContainer().style.cursor = capa.en(ev.containerPoint) ? 'pointer' : ''; });
+mapa.on('mousemove', ev => {
+  mapa.getContainer().style.cursor = (vista === 'red' ? grafo : capa).en(ev.containerPoint) ? 'pointer' : '';
+});
 
 function ficha(e) {
   const div = document.createElement('div');
@@ -230,12 +322,38 @@ function colorear(campo, valores) {
   return m;
 }
 
+/* ---------- Zona por latitud y longitud ---------- */
+const BORDES = ['lat-min', 'lat-max', 'lon-min', 'lon-max'];
+let marco = null;
+function leerZona() {
+  const v = BORDES.map(id => $(id).value.trim() === '' ? null : Number($(id).value));
+  // Si vienen al revés (por ejemplo -33 y -38), se ordenan
+  for (const i of [0, 2]) if (v[i] !== null && v[i + 1] !== null && v[i] > v[i + 1]) [v[i], v[i + 1]] = [v[i + 1], v[i]];
+  return v;
+}
+function dibujarZona(encuadrar) {
+  const [s, n, o, e] = leerZona();
+  if (marco) marco.remove();
+  marco = null;
+  if ([s, n, o, e].every(x => x === null)) return;
+  // Un borde sin definir se dibuja en el límite del territorio
+  marco = L.rectangle([[s ?? -57, o ?? -77], [n ?? -17, e ?? -66]],
+    { color: '#1f3440', weight: 2, dashArray: '6 4', fill: false, interactive: false }).addTo(mapa);
+  if (encuadrar && ![s, n, o, e].includes(null)) mapa.fitBounds(marco.getBounds(), { padding: [30, 30] });
+}
+
 /* ---------- Dibujo ---------- */
-let eventos = [], pedido = 0;
+let eventos = [], visibles = [], pedido = 0, version = 0;
 function dibujar() {
-  const min = +$('ha').value, campo = $('color').value;
+  const min = parseFloat($('ha').value), max = parseFloat($('ha-max').value), campo = $('color').value;
+  const [sur, norte, oeste, este] = leerZona();
   const vis = eventos.filter(e => region.pasa(e.region) && causa.pasa(e.causa)
-    && mes.pasa((e.fecha || '').slice(5, 7)) && (!min || e.ha >= min));
+    && mes.pasa((e.fecha || '').slice(5, 7)) && (!min || e.ha >= min)
+    && (Number.isNaN(max) || (e.ha != null && e.ha <= max))
+    && (sur === null || e.lat >= sur) && (norte === null || e.lat <= norte)
+    && (oeste === null || e.lon >= oeste) && (este === null || e.lon <= este));
+  visibles = vis; version++;
+  revisarVigencia();
 
   let colores = null, aviso = '';
   if (campo) {
@@ -279,10 +397,10 @@ async function leer(ruta) {
 }
 const archivos = {}, memoria = {};
 function traer(t) {
-  return memoria[t] ||= leer('data/' + encodeURIComponent(archivos[t])).then(d => d.filas.map(f => {
+  return memoria[t] ||= leer('data/' + encodeURIComponent(archivos[t])).then(d => d.filas.map((f, orden) => {
     const e = Object.fromEntries(d.columnas.map((c, i) => [c, f[i]]));
     const p = mapa.project([e.lat, e.lon], 0);
-    e.x = p.x; e.y = p.y; e.r = Math.round(2 * radio(e.ha)) / 2; e.temporada = t;
+    e.x = p.x; e.y = p.y; e.r = Math.round(2 * radio(e.ha)) / 2; e.temporada = t; e.orden = orden;
     e.causa = e.causa.replace('forestalesincendios', 'forestales, incendios');
     return e;
   })).catch(err => { delete memoria[t]; throw err; });
@@ -306,15 +424,246 @@ async function cargar() {
 }
 function fallo(err) {
   console.error(err);
-  eventos = []; capa.mostrar([]); $('grupos').replaceChildren();
+  eventos = visibles = []; capa.mostrar([]); $('grupos').replaceChildren();
   $('resumen').textContent = 'No se pudieron cargar los datos. Revisa que la carpeta "data" esté subida junto a index.html.';
 }
 
 $('leyenda').innerHTML = [1, 100, 10000].map(h =>
   `<span><i style="width:${2 * radio(h)}px;height:${2 * radio(h)}px"></i>${num(h)} ha</span>`).join('');
 mes.poner(MESES);
-$('ha').onchange = $('color').onchange = dibujar;
-$('limpiar').onclick = () => { for (const f of [region, causa, mes]) f.elegir([], false); $('ha').value = '0'; dibujar(); };
+for (const id of BORDES) $(id).onchange = () => { dibujarZona(true); dibujar(); };
+$('ha').onchange = $('ha-max').onchange = $('color').onchange = dibujar;
+$('limpiar').onclick = () => { for (const f of [region, causa, mes]) f.elegir([], false); for (const id of ['ha', 'ha-max', ...BORDES]) $(id).value = ''; dibujarZona(); dibujar(); };
+
+/* ---------- Red de incendios ---------- */
+const TONOS = ['#eda35f', '#e07b35', '#c9501a', '#9c340c', '#661c05'];
+const METRICAS = {
+  grado: ['Grado', 0], entrada: ['Grado de entrada', 0], salida: ['Grado de salida', 0],
+  fuerza: ['Fuerza (grado con peso)', 0], clustering: ['Coeficiente de clustering', 3],
+  intermediacion: ['Intermediación (betweenness)', 5], incendios: ['Número de incendios', 0], ha: ['Hectáreas quemadas', 0]
+};
+const MAX_DIBUJO = 3000;
+let red = null, obrero = null, vista = 'datos', elegido = null;
+
+const Grafo = Puntos.extend({
+  sellos: {}, enlaces: [],
+  fondo(x, ubicar) {
+    const N = red.nodos;
+    const raya = (l, color, ancho, alfa) => {
+      const a = ubicar(N[l[0]]), b = ubicar(N[l[1]]);
+      x.strokeStyle = color; x.lineWidth = ancho; x.globalAlpha = alfa;
+      x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke();
+    };
+    if ($('ver-enlaces').checked)
+      for (const l of this.enlaces) raya(l, '#26465a', .6 + 3 * l[2] / red.pesoMax, elegido === null ? .28 : .08);
+    if (elegido !== null)
+      for (const l of red.enlaces) if (l[0] !== l[1] && (l[0] === elegido || l[1] === elegido))
+        raya(l, red.op.dirigida && l[1] === elegido ? '#8a3fa8' : '#1c6fb5', 1.6, .75);
+    x.globalAlpha = 1;
+  }
+});
+const grafo = new Grafo();
+
+function numero(id, min) {
+  const v = $(id).value.trim();
+  if (v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= min ? n : NaN;
+}
+function leerReglas() {
+  const tipo = $('tipo').value, u = +$('unidad').value;
+  const alto = numero('alto', .1), ancho = numero('ancho', .1);
+  if (!alto || !ancho) return 'El tamaño de celda debe ser de al menos 0,1 km.';
+  const op = { alto, ancho, tipo, dirigida: $('dirigida').value === '1', auto: $('auto').checked };
+  if (tipo !== 'distancia') {
+    const t = numero('tiempo', 0);
+    if (Number.isNaN(t) || (t === null && tipo !== 'secuencial')) return 'Indica un tiempo máximo válido.';
+    if (t !== null) op.horas = t * u;
+  }
+  if (tipo === 'distancia' || tipo === 'ambos') {
+    op.km = numero('distancia', .01);
+    if (!op.km) return 'Indica una distancia máxima válida.';
+  }
+  return op;
+}
+function ajustarCampos() {
+  const t = $('tipo').value;
+  $('campo-tiempo').hidden = t === 'distancia';
+  $('campo-distancia').hidden = t !== 'distancia' && t !== 'ambos';
+  $('rotulo-tiempo').textContent = t === 'secuencial' ? 'Cortar si pasa más de (opcional)' : 'Tiempo máximo entre incendios';
+  $('regla').textContent = {
+    secuencial: 'Une cada incendio con el siguiente en el tiempo, dentro del dataset elegido.',
+    tiempo: 'Une todos los pares de incendios que empezaron dentro de ese plazo, sin importar la distancia.',
+    distancia: 'Une todos los pares de incendios a esa distancia o menos, sin importar cuándo ocurrieron.',
+    ambos: 'Une los pares que cumplen las dos condiciones a la vez.'
+  }[t];
+}
+function describir() {
+  const lista = m => m.elegidos.size && m.elegidos.size < m.opciones.length
+    ? m.elegidos.size > 3 ? `${m.elegidos.size} ${m.titulo.toLowerCase()}`
+      : m.opciones.filter(o => m.elegidos.has(o[0])).map(o => o[1]).join(', ') : '';
+  const a = numero('ha', 0), b = numero('ha-max', 0);
+  const partes = [temporada.elegidos.size === temporada.opciones.length ? 'todas las temporadas' : lista(temporada),
+    lista(region), lista(causa), lista(mes), a ? `desde ${num(a, 2)} ha` : '', b != null && !Number.isNaN(b) ? `hasta ${num(b, 2)} ha` : ''];
+  const [s, n, o, e] = leerZona(), g = x => num(x, 4) + '°';
+  const rango = (nombre, x, y) => x !== null && y !== null ? `${nombre} ${g(x)} a ${g(y)}`
+    : x !== null ? `${nombre} desde ${g(x)}` : y !== null ? `${nombre} hasta ${g(y)}` : '';
+  partes.push(rango('lat.', s, n), rango('lon.', o, e));
+  return partes.filter(Boolean).join(' · ');
+}
+
+function detener() { if (obrero) obrero.terminate(); obrero = null; $('calcular').textContent = 'Calcular red'; }
+function calcular() {
+  if (obrero) {
+    const parcial = red && !red.nodo.intermediacion;
+    detener();
+    $('estado').textContent = parcial ? 'Intermediación cancelada. El resto de las métricas está completo.' : 'Cálculo cancelado.';
+    return;
+  }
+  const op = leerReglas();
+  if (typeof op === 'string') { $('estado').textContent = op; return; }
+  const conFecha = visibles.filter(e => e.fecha);
+  if (conFecha.length < 2) { $('estado').textContent = 'El dataset elegido tiene menos de dos incendios.'; return; }
+  const eventos = conFecha.map(e => ({ lat: e.lat, lon: e.lon, ha: e.ha, orden: e.orden,
+    t: Date.parse(e.fecha.replace(' ', 'T') + 'Z') / 36e5 })).sort((a, b) => a.t - b.t || a.orden - b.orden);
+  red = null; elegido = null; mapa.closePopup(); mostrarRed();
+  $('estado').textContent = `Construyendo la red con ${num(eventos.length)} incendios…`;
+  $('calcular').textContent = 'Cancelar';
+  const dataset = describir();
+  obrero = new Worker('red.js');
+  obrero.onerror = () => { detener(); $('estado').textContent = 'No se pudo cargar red.js. Revisa que esté subido junto a index.html.'; };
+  obrero.onmessage = ({ data }) => {
+    if (data.tipo === 'error') {
+      detener();
+      $('estado').textContent = data.demasiados
+        ? 'Con estas reglas salen demasiados enlaces. Reduce el tiempo o la distancia, o elige un dataset más chico.'
+        : 'Error al calcular: ' + data.texto;
+    } else if (data.tipo === 'red') {
+      red = { ...data, op, dataset, version, n: eventos.length,
+        pesoMax: data.enlaces.reduce((m, l) => Math.max(m, l[2]), 1) };
+      red.nodos.forEach((n, i) => {
+        const p = mapa.project([n.lat, n.lon], 0);
+        n.x = p.x; n.y = p.y; n.i = i;
+      });
+      red.nodo.incendios = red.nodos.map(n => n.incendios);
+      red.nodo.ha = red.nodos.map(n => n.ha);
+      grafo.enlaces = red.enlaces.filter(l => l[0] !== l[1]).sort((a, b) => b[2] - a[2]).slice(0, MAX_DIBUJO);
+      $('estado').textContent = 'Calculando intermediación…';
+      mostrarRed();
+    } else if (data.tipo === 'avance') {
+      $('estado').textContent = `Calculando intermediación: ${Math.floor(100 * data.p)} %. Lo demás ya está listo.`;
+    } else {
+      red.nodo.intermediacion = data.valores;
+      red.global.intermediacion = data.valores.reduce((a, b) => a + b, 0) / data.valores.length;
+      detener();
+      $('estado').textContent = '';
+      mostrarRed();
+    }
+  };
+  obrero.postMessage({ eventos, op });
+}
+
+function mostrarRed() {
+  $('resultado').hidden = !red;
+  if (!red) { grafo.mostrar([]); return; }
+  const g = red.global, filas = [
+    ['Nodos', num(g.nodos)], ['Enlaces', num(g.enlaces)],
+    ...(red.op.auto ? [['Autoenlaces', num(g.autoenlaces)]] : []),
+    ['Densidad', num(g.densidad, 5)], ['Conectividad promedio ⟨k⟩', num(g.gradoMedio, 2)],
+    ['Entropía de grado (bits)', num(g.entropia, 3)],
+    ['Clustering promedio', num(g.clustering, 4)], ['Clustering global (transitividad)', num(g.transitividad, 4)],
+    ['Intermediación promedio', g.intermediacion === undefined ? '…' : num(g.intermediacion, 6)],
+    ['Componentes', num(g.componentes)], ['Nodos en la componente mayor', num(100 * g.gigante, 1) + ' %']];
+  $('globales').replaceChildren(...filas.map(([a, b]) => {
+    const f = document.createElement('tr');
+    f.insertCell().textContent = a; f.insertCell().textContent = b;
+    return f;
+  }));
+  $('red-dataset').textContent = `${num(red.n)} incendios: ${red.dataset}`;
+  for (const o of $('metrica').options) o.disabled = !red.nodo[o.value] || (!red.op.dirigida && /entrada|salida/.test(o.value));
+  if ($('metrica').selectedOptions[0].disabled) $('metrica').value = 'grado';
+  $('nota-enlaces').textContent = red.enlaces.length > MAX_DIBUJO ? ` (los ${num(MAX_DIBUJO)} más repetidos)` : '';
+  distribucion();
+  pintarNodos();
+  revisarVigencia();
+}
+function pintarNodos() {
+  if (!red) return;
+  const clave = $('metrica').value, v = red.nodo[clave], max = v.reduce((a, b) => Math.max(a, b), 0);
+  const tam = x => Math.round(2 * (2 + 15 * Math.sqrt(max ? x / max : 0))) / 2;
+  const tono = x => TONOS[Math.min(4, Math.floor(5 * Math.sqrt(max ? x / max : 0)))];
+  for (const n of red.nodos) { n.valor = v[n.i]; n.r = tam(n.valor); n.color = tono(n.valor); }
+  // Los de mayor valor quedan encima
+  grafo.mostrar([...red.nodos].sort((a, b) => a.valor - b.valor));
+  $('leyenda-red').innerHTML = [0, max / 4, max].map(x => `<span><i style="width:${2 * tam(x)}px;height:${2 * tam(x)}px;`
+    + `background:${tono(x)}99;border-color:${tono(x)}"></i>${num(x, METRICAS[clave][1])}</span>`).join('');
+}
+function revisarVigencia() {
+  $('vieja').hidden = !red || red.version === version;
+  $('dataset').textContent = visibles.length ? `${num(visibles.length)} incendios: ${describir()}` : 'Sin incendios. Revisa los filtros en «Datos».';
+}
+
+// Distribución de grado en escala log-log
+function distribucion() {
+  const d = red.distribucion.filter(p => p[0] > 0), N = red.nodos.length;
+  const xm = Math.max(1, Math.ceil(Math.log10(d.length ? d[d.length - 1][0] : 1)));
+  const ym = Math.max(1, Math.ceil(Math.log10(N)));
+  const X = k => 38 + 212 * Math.log10(k) / xm, Y = p => 8 - 112 * Math.log10(p) / ym;
+  let s = '';
+  for (let i = 0; i <= xm; i++) s += `<text x="${X(10 ** i)}" y="136" text-anchor="middle">${num(10 ** i)}</text><path d="M${X(10 ** i)} 8V120"/>`;
+  for (let i = 0; i <= ym; i++) s += `<text x="33" y="${Y(10 ** -i) + 4}" text-anchor="end">${num(10 ** -i, 6)}</text><path d="M38 ${Y(10 ** -i)}H250"/>`;
+  for (const [k, n] of d) s += `<circle cx="${X(k)}" cy="${Y(n / N)}" r="2.5"><title>k = ${k}: ${num(n)} nodos</title></circle>`;
+  $('grafico').innerHTML = s + '<text x="144" y="152" text-anchor="middle">Grado k</text>';
+}
+
+function fichaNodo(n) {
+  const div = document.createElement('div'), t = document.createElement('strong');
+  t.textContent = `Celda ${num(n.lat, 3)}, ${num(n.lon, 3)}`;
+  div.append(t);
+  for (const [k, [nombre, dec]] of Object.entries(METRICAS)) {
+    if (!red.nodo[k] || (!red.op.dirigida && /entrada|salida/.test(k))) continue;
+    div.append(document.createElement('br'), `${nombre}: ${num(red.nodo[k][n.i], dec)}`);
+  }
+  if (red.op.dirigida) {
+    const p = document.createElement('div');
+    p.innerHTML = '<span style="color:#1c6fb5">■</span> enlaces que salen &nbsp;<span style="color:#8a3fa8">■</span> que llegan';
+    p.style.marginTop = '6px'; div.append(p);
+  }
+  return div;
+}
+
+function descargar(nombre, filas) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + filas.map(f => f.join(',')).join('\n')], { type: 'text/csv' }));
+  a.download = nombre; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('csv-nodos').onclick = () => {
+  const c = Object.keys(METRICAS).filter(k => red.nodo[k]);
+  descargar('nodos.csv', [['id', 'latitud', 'longitud', ...c], ...red.nodos.map(n => [n.i, n.lat.toFixed(6), n.lon.toFixed(6), ...c.map(k => red.nodo[k][n.i])])]);
+};
+$('csv-enlaces').onclick = () => descargar('enlaces.csv', [['origen', 'destino', 'peso'], ...red.enlaces]);
+
+function cambiarVista(v) {
+  vista = v;
+  for (const p of ['datos', 'red']) {
+    $('vista-' + p).hidden = p !== v;
+    $('ir-' + p).setAttribute('aria-pressed', p === v);
+  }
+  mapa.closePopup(); elegido = null;
+  mapa.removeLayer(v === 'red' ? capa : grafo);
+  (v === 'red' ? grafo : capa).addTo(mapa);
+  revisarVigencia();
+  $('panel').scrollTop = 0;
+}
+$('ir-datos').onclick = () => cambiarVista('datos');
+$('ir-red').onclick = () => cambiarVista('red');
+$('tipo').onchange = ajustarCampos;
+$('calcular').onclick = calcular;
+$('metrica').replaceChildren(...Object.entries(METRICAS).map(([k, m]) => new Option(m[0], k)));
+$('metrica').onchange = pintarNodos;
+$('ver-enlaces').onchange = () => grafo.dibujar();
+ajustarCampos();
 
 leer('data/indice.json').then(ind => {
   for (const t of ind) archivos[t.temporada] = t.archivo;
