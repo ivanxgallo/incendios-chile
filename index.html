@@ -160,6 +160,7 @@
     <div id="resultado" hidden>
       <p class="nota" id="red-dataset"></p>
       <label>Tamaño de los nodos según <select id="metrica"></select></label>
+      <p class="nota" id="nota-metrica" style="margin-top:4px" hidden>Los caminos pasan por las conexiones más repetidas: cada una mide 1/peso.</p>
       <div id="leyenda-red"></div>
       <div class="par">
         <label>Crecimiento
@@ -171,7 +172,11 @@
         <label>Tamaño máximo <input id="r-max" type="range" min="8" max="40" value="20"></label>
       </div>
       <button id="ver-enlaces" type="button" aria-pressed="true">Ocultar conexiones</button>
-      <p class="nota" id="nota-enlaces" style="margin-top:4px"></p>
+      <div class="par" id="campos-enlaces">
+        <label>Peso mínimo <input id="peso-min" type="number" min="1" step="1" value="1"></label>
+        <label>Máximo a dibujar <input id="max-enlaces" type="number" min="1" step="1" placeholder="todas"></label>
+      </div>
+      <p class="nota" id="nota-enlaces" style="margin-top:4px" aria-live="polite"></p>
       <label for="top">Filtrar nodos por percentil: mostrar el % superior</label>
       <div id="atajos"></div>
       <input id="top" type="number" min="0.1" max="100" step="any" value="100">
@@ -461,9 +466,9 @@ const TONOS = ['#eda35f', '#e07b35', '#c9501a', '#9c340c', '#661c05'];
 const METRICAS = {
   grado: ['Grado', 0], entrada: ['Grado de entrada', 0], salida: ['Grado de salida', 0],
   fuerza: ['Fuerza (grado con peso)', 0], clustering: ['Coeficiente de clustering', 3],
-  intermediacion: ['Intermediación (betweenness)', 5], incendios: ['Número de incendios', 0], ha: ['Hectáreas quemadas', 0]
+  intermediacion: ['Intermediación (betweenness)', 5],
+  ponderada: ['Intermediación ponderada por peso', 5], incendios: ['Número de incendios', 0], ha: ['Hectáreas quemadas', 0]
 };
-const MAX_DIBUJO = 3000;
 let verEnlaces = true;
 let red = null, obrero = null, vista = 'datos', elegido = null;
 
@@ -537,9 +542,9 @@ function describir() {
 function detener() { if (obrero) obrero.terminate(); obrero = null; $('calcular').textContent = 'Calcular red'; }
 function calcular() {
   if (obrero) {
-    const parcial = red && !red.nodo.intermediacion;
+    const parcial = !!red;
     detener();
-    $('estado').textContent = parcial ? 'Intermediación cancelada. El resto de las métricas está completo.' : 'Cálculo cancelado.';
+    $('estado').textContent = parcial ? 'Cálculo cancelado. Las métricas ya calculadas siguen disponibles.' : 'Cálculo cancelado.';
     return;
   }
   const op = leerReglas();
@@ -552,7 +557,7 @@ function calcular() {
   $('estado').textContent = `Construyendo la red con ${num(eventos.length)} incendios…`;
   $('calcular').textContent = 'Cancelar';
   const dataset = describir();
-  obrero = new Worker('red.js');
+  obrero = new Worker('red.js?v=2');
   obrero.onerror = () => { detener(); $('estado').textContent = 'No se pudo cargar red.js. Revisa que esté subido junto a index.html.'; };
   obrero.onmessage = ({ data }) => {
     if (data.tipo === 'error') {
@@ -574,12 +579,11 @@ function calcular() {
       mostrarRed();
       $('resultado').scrollIntoView({ block: 'start' });
     } else if (data.tipo === 'avance') {
-      $('estado').textContent = `Calculando intermediación: ${Math.floor(100 * data.p)} %. Lo demás ya está listo.`;
+      $('estado').textContent = `Calculando ${METRICAS[data.clave][0].toLowerCase()}: ${Math.floor(100 * data.p)} %. Lo demás ya está listo.`;
     } else {
-      red.nodo.intermediacion = data.valores;
-      red.global.intermediacion = data.valores.reduce((a, b) => a + b, 0) / data.valores.length;
-      detener();
-      $('estado').textContent = '';
+      red.nodo[data.clave] = data.valores;
+      red.global[data.clave] = data.valores.reduce((a, b) => a + b, 0) / data.valores.length;
+      if (data.clave === 'ponderada') { detener(); $('estado').textContent = ''; }
       mostrarRed();
     }
   };
@@ -596,6 +600,7 @@ function mostrarRed() {
     ['Entropía de grado (bits)', num(g.entropia, 3)],
     ['Clustering promedio', num(g.clustering, 4)], ['Clustering global (transitividad)', num(g.transitividad, 4)],
     ['Intermediación promedio', g.intermediacion === undefined ? '…' : num(g.intermediacion, 6)],
+    ['Intermediación ponderada promedio', g.ponderada === undefined ? '…' : num(g.ponderada, 6)],
     ['Componentes', num(g.componentes)], ['Nodos en la componente mayor', num(100 * g.gigante, 1) + ' %']];
   $('globales').replaceChildren(...filas.map(([a, b]) => {
     const f = document.createElement('tr');
@@ -612,6 +617,7 @@ function mostrarRed() {
 function pintarNodos() {
   if (!red) return;
   const clave = $('metrica').value, v = red.nodo[clave], max = v.reduce((a, b) => Math.max(a, b), 0);
+  $('nota-metrica').hidden = clave !== 'ponderada';
   // Normalización: 0 da el radio mínimo y el máximo de la métrica da siempre el radio máximo
   const rMin = 2, rMax = +$('r-max').value, exp = +$('escala').value;
   const s = x => max ? (x / max) ** exp : 0;
@@ -624,8 +630,12 @@ function pintarNodos() {
   const corte = !valido || pct === 100 ? -Infinity : orden[N - Math.max(1, Math.ceil(N * pct / 100 - 1e-9))].valor;
   for (const n of orden) n.visible = n.valor >= corte;
   const vis = orden.filter(n => n.visible);
-  const enlaces = red.ordenados.filter(l => red.nodos[l[0]].visible && red.nodos[l[1]].visible);
-  grafo.enlaces = enlaces.slice(0, MAX_DIBUJO);
+  // Conexiones: entre nodos visibles, con el peso mínimo pedido y, si se indica, solo las de mayor peso
+  const pesoMin = Math.max(1, Number($('peso-min').value) || 1), tope = Math.floor(Number($('max-enlaces').value)) || Infinity;
+  const entre = red.ordenados.filter(l => red.nodos[l[0]].visible && red.nodos[l[1]].visible);
+  const enlaces = entre.filter(l => l[2] >= pesoMin);
+  grafo.enlaces = enlaces.slice(0, Math.max(1, tope));
+  const corta = enlaces.length > grafo.enlaces.length && enlaces[grafo.enlaces.length][2] === grafo.enlaces.at(-1)[2];
   if (elegido !== null && !red.nodos[elegido].visible) { elegido = null; mapa.closePopup(); }
   // Los de mayor valor quedan encima
   grafo.mostrar(vis);
@@ -634,8 +644,9 @@ function pintarNodos() {
     : `${num(vis.length)} de ${num(N)} nodos, con ${METRICAS[clave][0].toLowerCase()} de ${num(corte, METRICAS[clave][1] + 2)} o más.`
       + (vis.length > Math.ceil(N * pct / 100 - 1e-9) ? ' Son más que el porcentaje pedido porque hay empates.' : '');
   $('nota-enlaces').textContent = !verEnlaces ? 'Toca un nodo para ver solo las suyas.'
-    : enlaces.length > MAX_DIBUJO ? `Se dibujan las ${num(MAX_DIBUJO)} más repetidas de ${num(enlaces.length)}.`
-    : `${num(enlaces.length)} ${enlaces.length === 1 ? 'conexión' : 'conexiones'} entre los nodos visibles.`;
+    : `Se dibujan ${num(grafo.enlaces.length)} de las ${num(entre.length)} conexiones entre nodos visibles. Peso máximo: ${num(red.pesoMax)}.`
+      + (corta ? ` El tope deja fuera algunas con el mismo peso (${num(grafo.enlaces.at(-1)[2])}) que otras dibujadas.` : '');
+  $('campos-enlaces').hidden = !verEnlaces;
   for (const b of $('atajos').children) b.setAttribute('aria-pressed', +b.dataset.p === pct);
   $('leyenda-red').innerHTML = [0, max / 2, max].map(x => `<span><i style="width:${2 * tam(x)}px;height:${2 * tam(x)}px;`
     + `background:${tono(x)}99;border-color:${tono(x)}"></i>${num(x, METRICAS[clave][1])}</span>`).join('');
@@ -654,7 +665,7 @@ function datosGrafico(clave) {
     for (const x of v) c[Math.min(9, Math.floor(x * 10 + 1e-9))]++;
     return { tipo: 'barras', puntos: c.map((n, i) => [i / 10, n / N, n]), ceros: N - pos.length };
   }
-  if (clave === 'intermediacion' || clave === 'ha') {   // Continuas: densidad con 5 intervalos por década
+  if (clave === 'intermediacion' || clave === 'ponderada' || clave === 'ha') {   // Continuas: densidad con 5 intervalos por década
     const c = new Map();
     for (const x of pos) { const i = Math.floor(5 * Math.log10(x) + 1e-9); c.set(i, (c.get(i) || 0) + 1); }
     return { tipo: 'densidad', ceros: N - pos.length, puntos: [...c].sort((a, b) => a[0] - b[0])
@@ -747,7 +758,7 @@ $('ver-enlaces').onclick = () => {
   $('ver-enlaces').textContent = verEnlaces ? 'Ocultar conexiones' : 'Mostrar conexiones';
   pintarNodos();
 };
-$('top').oninput = pintarNodos;
+$('top').oninput = $('peso-min').oninput = $('max-enlaces').oninput = pintarNodos;
 $('atajos').replaceChildren(...[1, 5, 10, 20, 50, 100].map(p => {
   const b = document.createElement('button');
   b.type = 'button'; b.dataset.p = p; b.textContent = p === 100 ? 'Todos' : p + '%';
