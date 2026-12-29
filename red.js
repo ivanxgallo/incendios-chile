@@ -172,13 +172,80 @@ function intermediacion(N, enlaces, dirigida, avisar) {
   return Array.from(B, x => x * norma);
 }
 
-if (typeof module !== 'undefined') module.exports = { construir, metricas, intermediacion };
+/* Intermediación ponderada: igual que la anterior, pero el largo de cada enlace es 1/peso.
+   Un enlace usado 10 veces es 10 veces más corto que uno usado una vez, así que los caminos
+   mínimos pasan por las conexiones más repetidas. Brandes con Dijkstra. */
+function intermediacionPonderada(N, enlaces, dirigida, avisar) {
+  const ambos = !dirigida, ini = new Int32Array(N + 1);
+  for (const [a, b] of enlaces) if (a !== b) { ini[a + 1]++; if (ambos) ini[b + 1]++; }
+  for (let i = 0; i < N; i++) ini[i + 1] += ini[i];
+  const pos = ini.slice(), v = new Int32Array(ini[N]), largo = new Float64Array(ini[N]);
+  for (const [a, b, p] of enlaces) if (a !== b) {
+    v[pos[a]] = b; largo[pos[a]++] = 1 / p;
+    if (ambos) { v[pos[b]] = a; largo[pos[b]++] = 1 / p; }
+  }
+  const B = new Float64Array(N), D = new Float64Array(N), S = new Float64Array(N), dep = new Float64Array(N);
+  const orden = new Int32Array(N), monton = new Int32Array(N), lugar = new Int32Array(N);
+  const EPS = 1e-10;             // 1/3 + 1/3 + 1/3 debe empatar con 1
+  let n = 0, reloj = Date.now();
+  const subir = i => {
+    const x = monton[i], d = D[x];
+    while (i > 0) { const p = (i - 1) >> 1, y = monton[p]; if (D[y] <= d) break; monton[i] = y; lugar[y] = i; i = p; }
+    monton[i] = x; lugar[x] = i;
+  };
+  const sacar = () => {
+    const r = monton[0], x = monton[--n];
+    if (n) {
+      const d = D[x]; let i = 0;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= n) break;
+        if (c + 1 < n && D[monton[c + 1]] < D[monton[c]]) c++;
+        if (D[monton[c]] >= d) break;
+        monton[i] = monton[c]; lugar[monton[i]] = i; i = c;
+      }
+      monton[i] = x; lugar[x] = i;
+    }
+    return r;
+  };
+  for (let s = 0; s < N; s++) {
+    D.fill(Infinity); S.fill(0); dep.fill(0);
+    D[s] = 0; S[s] = 1; monton[0] = s; lugar[s] = 0; n = 1;
+    let t = 0;
+    while (n) {
+      const a = sacar(), da = D[a];
+      orden[t++] = a;
+      for (let q = ini[a]; q < ini[a + 1]; q++) {
+        const b = v[q], d = da + largo[q];
+        if (d < D[b] - EPS) {
+          if (D[b] === Infinity) { monton[n] = b; lugar[b] = n++; }
+          D[b] = d; S[b] = S[a]; subir(lugar[b]);
+        } else if (d <= D[b] + EPS) S[b] += S[a];
+      }
+    }
+    for (let i = t - 1; i >= 0; i--) {
+      const a = orden[i];
+      for (let q = ini[a]; q < ini[a + 1]; q++) {
+        const b = v[q];
+        if (Math.abs(D[a] + largo[q] - D[b]) <= EPS) dep[a] += S[a] / S[b] * (1 + dep[b]);
+      }
+      if (a !== s) B[a] += dep[a];
+    }
+    if (avisar && Date.now() - reloj > 200) { reloj = Date.now(); avisar((s + 1) / N); }
+  }
+  const norma = N > 2 ? 1 / ((N - 1) * (N - 2)) : 0;
+  return Array.from(B, x => x * norma);
+}
+
+if (typeof module !== 'undefined') module.exports = { construir, metricas, intermediacion, intermediacionPonderada };
 else onmessage = ({ data: { eventos, op } }) => {
   try {
     const red = construir(eventos, op);
     postMessage({ tipo: 'red', ...red, ...metricas(red, op.dirigida) });
-    const valores = intermediacion(red.nodos.length, red.enlaces, op.dirigida, p => postMessage({ tipo: 'avance', p }));
-    postMessage({ tipo: 'intermediacion', valores });
+    for (const [clave, f] of [['intermediacion', intermediacion], ['ponderada', intermediacionPonderada]]) {
+      const valores = f(red.nodos.length, red.enlaces, op.dirigida, p => postMessage({ tipo: 'avance', clave, p }));
+      postMessage({ tipo: 'valores', clave, valores });
+    }
   } catch (e) {
     postMessage({ tipo: 'error', demasiados: e.message === 'demasiados', texto: e.message });
   }
